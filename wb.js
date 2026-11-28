@@ -48,7 +48,7 @@
     '@media print{body>*:not(#wb-cert){display:none!important}#wb-cert{position:static!important;background:#fff!important;padding:0!important}#wb-cert .bar{display:none!important}@page{size:landscape;margin:8mm}}';
   document.head.appendChild(css);
 
-  var W = { loaded: false, ev: [], id: null, tab: 'info', q: [], polls: [], chk: [], mine: [], att: [], fb: [], recs: [], form: null, cohorts: null, busy: false, err: '', msg: '', qd: '', qanon: false, pq: '', po: '', fbr: 0, fbc: '', urls: {}, play: null };
+  var W = { loaded: false, ev: [], id: null, tab: 'info', q: [], polls: [], chk: [], mine: [], zoom: null, att: [], fb: [], recs: [], form: null, cohorts: null, busy: false, err: '', msg: '', qd: '', qanon: false, pq: '', po: '', fbr: 0, fbc: '', urls: {}, play: null };
 
   window.wbVisible = function () { return !!role(); };
   window.wbView = function () { return '<div id="wb-root"></div>'; };
@@ -93,7 +93,7 @@
     else if (W.tab === 'polls') W.polls = (await rpc('wb_poll_list', { p_id: e.id })) || [];
     else if (W.tab === 'mine' && !isMgr(e)) { try { W.mine = (await rpc('wb_check_mine', { p_id: e.id })) || []; } catch (e7) { W.mine = []; } }
     else if (W.tab === 'chk' && isMgr(e)) W.chk = (await rpc('wb_check_list', { p_id: e.id })) || [];
-    else if (W.tab === 'att') { W.att = (await rpc('wb_attendees', { p_id: e.id })) || []; try { W.minReq = await rpc('wb_min_get', { p_id: e.id }); } catch (e4) { W.minReq = null; } }
+    else if (W.tab === 'att') { W.att = (await rpc('wb_attendees', { p_id: e.id })) || []; try { W.minReq = await rpc('wb_min_get', { p_id: e.id }); } catch (e4) { W.minReq = null; } try { W.fj = !!(await rpc('wb_fj_get', { p_id: e.id })); } catch (e8) { W.fj = null; } }
     else if (W.tab === 'fb' && isMgr(e)) W.fb = (await rpc('wb_fb_list', { p_id: e.id })) || [];
     else if (W.tab === 'rec') W.recs = (await rpc('wb_rec_list', { p_event: e.id })) || [];
   }
@@ -264,12 +264,61 @@
       '<div><button class="btn pri" data-act="wb-cadd">' + h(T('حفظ السؤال', 'Save question')) + '</button> <button class="btn" data-act="wb-caddp">' + h(T('حفظ ونشر الآن', 'Save & publish')) + '</button></div></div></div>' +
       '<div class="wb-card" id="wb-live">' + chkList() + '</div>';
   }
+  /* ───── استيراد تقرير Zoom ───── */
+  function csvParse(t) {
+    t = String(t).replace(/^\uFEFF/, ''); var rows = [], r = [], f = '', q = false, i = 0, c, d = (t.split('\n')[0].split(';').length > t.split('\n')[0].split(',').length) ? ';' : ',';
+    for (; i < t.length; i++) { c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === d) { r.push(f); f = ''; } else if (c === '\n') { r.push(f); rows.push(r); r = []; f = ''; } else if (c !== '\r') f += c; }
+    if (f !== '' || r.length) { r.push(f); rows.push(r); } return rows;
+  }
+  function nrm(s) { return String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9\u0600-\u06FF ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function zoomRows(aoa) {
+    var hi = -1, H;
+    for (var i = 0; i < Math.min(aoa.length, 40); i++) { var j = aoa[i].map(function (x) { return String(x || '').toLowerCase(); }); if (j.some(function (x) { return /name|الاسم|اسم/.test(x); }) && j.some(function (x) { return /duration|المدة|مدة/.test(x); })) { hi = i; H = j; break; } }
+    if (hi < 0) throw new Error(T('لم أجد ترويسة «الاسم» و«المدة» في الملف. صدّر «تقرير المشاركين» من Zoom.', 'Could not find Name/Duration columns. Export the participants report from Zoom.'));
+    var ix = function (re) { for (var k = 0; k < H.length; k++) if (re.test(H[k])) return k; return -1; };
+    var cN = ix(/name|الاسم|اسم/), cE = ix(/email|بريد/), cJ = ix(/join|الانضمام|دخول/), cL = ix(/leave|المغادرة|خروج/), cD = ix(/duration|المدة|مدة/);
+    var by = {};
+    aoa.slice(hi + 1).forEach(function (r) {
+      var nm = String(r[cN] || '').trim(); if (!nm) return; var em = cE >= 0 ? String(r[cE] || '').trim().toLowerCase() : '', dur = parseFloat(String(r[cD] || '').replace(/[^\d.]/g, '')) || 0;
+      var key = em || nrm(nm), o = by[key] || (by[key] = { name: nm, email: em, iv: [], sum: 0 });
+      o.sum += dur; var a = cJ >= 0 ? Date.parse(r[cJ]) : NaN, b = cL >= 0 ? Date.parse(r[cL]) : NaN; if (isFinite(a) && isFinite(b) && b >= a) o.iv.push([a, b]); else o.bad = true;
+    });
+    return Object.keys(by).map(function (k) { var o = by[k], m = o.sum;
+      if (!o.bad && o.iv.length) { o.iv.sort(function (x, y) { return x[0] - y[0]; }); var tot = 0, cs = o.iv[0][0], ce = o.iv[0][1]; o.iv.slice(1).forEach(function (v) { if (v[0] <= ce) ce = Math.max(ce, v[1]); else { tot += ce - cs; cs = v[0]; ce = v[1]; } }); tot += ce - cs; m = Math.min(m, Math.ceil(tot / 60000)); }
+      return { name: o.name, email: o.email, min: Math.round(m) }; }).filter(function (x) { return x.min > 0; });
+  }
+  function zoomMatch(rows, pool) {
+    var byNum = {}, byName = {}; pool.forEach(function (p) { if (p.university_id) byNum[String(p.university_id).toLowerCase()] = p; var k = nrm(p.full_name); (byName[k] = byName[k] || []).push(p); });
+    return rows.map(function (r) {
+      var raw = (r.name + ' ' + r.email.split('@')[0]).toLowerCase(), nums = raw.match(/[a-z]*\d{4,}/g) || [], p = null, kind = 'none', i;
+      for (i = 0; i < nums.length && !p; i++) if (byNum[nums[i]]) { p = byNum[nums[i]]; kind = 'ok'; }
+      if (!p) { var l = byName[nrm(r.name)]; if (l && l.length === 1) { p = l[0]; kind = 'ok'; } }
+      if (!p) { var tk = nrm(r.name).split(' ').filter(function (x) { return x.length > 1; }), best = [], bs = 0;
+        if (tk.length >= 2) pool.forEach(function (q) { var pt = nrm(q.full_name).split(' '), hit = tk.filter(function (x) { return pt.indexOf(x) >= 0; }).length, sc = hit / Math.max(tk.length, 1); if (hit >= 2 && sc >= 0.75 && hit / pt.length >= 0.5) { if (sc > bs) { bs = sc; best = [q]; } else if (sc === bs) best.push(q); } });
+        if (best.length === 1) { p = best[0]; kind = 'maybe'; } }
+      return { name: r.name, email: r.email, min: r.min, uid: p ? p.user_id : '', kind: kind };
+    });
+  }
+  function zoomHtml(e) {
+    var z = W.zoom; if (!z) return '';
+    var opts = '<option value="">' + h(T('— غير مطابق (تجاهل) —', '— unmatched (skip) —')) + '</option>' + z.pool.map(function (p) { return '<option value="' + h(p.user_id) + '">' + h(p.full_name || '') + ' · ' + h(p.university_id || '') + '</option>'; }).join('');
+    var ok = z.rows.filter(function (r) { return r.kind === 'ok'; }).length, mb = z.rows.filter(function (r) { return r.kind === 'maybe'; }).length, no = z.rows.length - ok - mb;
+    return '<div class="wb-card" style="border:2px solid var(--accent,#0b8a97)"><div class="wb-h"><b>📥 ' + h(T('مطابقة تقرير Zoom', 'Zoom report matching')) + '</b><span style="flex:1"></span><button class="btn sm" data-act="wb-zx">' + h(T('إلغاء', 'Cancel')) + '</button></div>' +
+      '<div class="sub">' + h(z.file) + ' · ' + z.rows.length + h(T(' مشارك', ' participants')) + ' · ✔ ' + ok + h(T(' مطابق', ' matched')) + ' · ❓ ' + mb + h(T(' محتمل (راجعه)', ' likely (review)')) + ' · ✖ ' + no + h(T(' غير مطابق', ' unmatched')) + '</div>' +
+      '<div class="sub">' + h(T('تُرفع مدة الطالب إلى مدة Zoom ولا تُخفَّض إن كانت مدته المسجّلة أعلى. اختر الطالب المناسب لغير المطابقين أو اتركهم.', 'A student’s minutes are raised to the Zoom duration, never lowered. Pick a student for unmatched rows or skip them.')) + '</div>' +
+      z.rows.map(function (r, i) { return '<div class="wb-q wb-h" style="gap:6px;align-items:center"><input type="checkbox" id="wbz-c-' + i + '" style="width:auto"' + (r.uid ? ' checked' : '') + '><span style="min-width:140px;flex:1">' + h(r.name) + ' <span class="sub">' + (r.email ? h(r.email) + ' · ' : '') + '⏱ ' + h(fmtMin(r.min)) + '</span> ' + (r.kind === 'ok' ? '<span class="pill ok">✔</span>' : r.kind === 'maybe' ? '<span class="pill warn">❓</span>' : '<span class="pill bad">✖</span>') + '</span><select id="wbz-s-' + i + '" style="max-width:240px">' + opts.replace('value="' + r.uid + '"', 'value="' + r.uid + '" selected') + '</select></div>'; }).join('') +
+      '<div style="margin-top:8px"><button class="btn pri" data-act="wb-zapply">' + h(T('اعتماد المدد المحدَّدة', 'Apply selected durations')) + '</button></div></div>';
+  }
   function attTab(e) {
     var att = W.att.filter(function (a) { return a.joined_at; }).length, mr = W.minReq;
     var ok = function (a) { return a.joined_at && (!mr || (a.minutes || 0) >= mr); };
-    return '<div class="wb-card"><div class="wb-h"><b>👥 ' + W.att.length + ' ' + h(T('في القائمة', 'listed')) + ' · ✔ ' + att + ' ' + h(T('حاضر', 'attended')) + ' · 🎓 ' + W.att.filter(ok).length + '</b><span style="flex:1"></span><button class="btn sm" data-act="wb-acsv">⬇ ' + h(T('تصدير Excel منسّق', 'Export formatted Excel')) + '</button></div>' +
+    return zoomHtml(e) + '<div class="wb-card"><div class="wb-h"><b>👥 ' + W.att.length + ' ' + h(T('في القائمة', 'listed')) + ' · ✔ ' + att + ' ' + h(T('حاضر', 'attended')) + ' · 🎓 ' + W.att.filter(ok).length + '</b><span style="flex:1"></span><button class="btn sm" data-act="wb-zimp">📥 ' + h(T('استيراد تقرير Zoom', 'Import Zoom report')) + '</button> <button class="btn sm" data-act="wb-acsv">⬇ ' + h(T('تصدير Excel منسّق', 'Export formatted Excel')) + '</button></div>' +
       '<div class="sub">' + h(T('تُحتسب مدة الحضور تلقائياً بينما صفحة الويبنار (أو البث المضمّن) مفتوحة عند الطالب بعد ضغط «انضمام». ومن دخل Zoom مباشرة أو أُغلقت صفحته فعدّل مدته يدوياً.', 'Duration is measured automatically while the webinar page is open after pressing “Join”. For others, edit the duration manually.')) + '</div>' +
       '<div class="form" style="align-items:end;margin:8px 0"><label>' + h(T('الحد الأدنى لإصدار الشهادة (دقيقة، فارغ = بلا شرط)', 'Minimum minutes for certificate (blank = none)')) + '<input id="wb-minreq" inputmode="numeric" value="' + h(mr || '') + '" style="max-width:160px"></label><button class="btn sm pri" data-act="wb-minsave">' + h(T('حفظ الشرط', 'Save rule')) + '</button></div>' +
+      (W.fj === null ? '' : '<div class="form" style="align-items:center;margin:4px 0"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wb-fj" style="width:auto"' + (W.fj ? ' checked' : '') + '> ' + h(T('احسب مدة من ضغط «انضمام» من وقت انضمامه حتى نهاية الويبنار (يُؤخذ الأكبر بينها وبين مدة التطبيق). أقل دقة: لا يعرف التطبيق متى غادر.', 'Count time from pressing “Join” until the webinar ends (the larger of this and measured time). Less accurate: the app cannot tell when someone left.')) + '</label><button class="btn sm" data-act="wb-fjsave">' + h(T('حفظ', 'Save')) + '</button></div>') +
+      '' +
       W.att.map(function (a) { return '<div class="wb-q wb-h" style="justify-content:space-between"><span>' + (a.joined_at ? '✔ ' : '○ ') + h(a.full_name || '') + ' <span class="sub">' + h(a.university_id || '') + ' · ' + h(a.acct_role || '') + (a.joined_at ? ' · ' + h(fshort(a.joined_at)) + ' · ⏱ ' + h(fmtMin(a.minutes || 0)) + (mr ? (ok(a) ? ' · 🎓' : ' · ✖') : '') : '') + '</span></span><span>' + (a.joined_at ? '<button class="btn sm" data-act="wb-amin" data-u="' + h(a.user_id) + '" data-m="' + (a.minutes || 0) + '">✎ ' + h(T('المدة', 'Duration')) + '</button> ' : '') + '<button class="btn sm' + (a.joined_at ? '' : ' pri') + '" data-act="wb-att" data-u="' + h(a.user_id) + '" data-on="' + (a.joined_at ? 0 : 1) + '">' + h(a.joined_at ? T('إلغاء الحضور', 'Unmark') : T('تأكيد الحضور', 'Mark attended')) + '</button></span></div>'; }).join('') + '</div>';
   }
 
@@ -512,6 +561,25 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
     'wb-qans': function (el) { var q = W.q.filter(function (x) { return String(x.id) === el.dataset.id; })[0], a = window.prompt(T('اكتب الجواب (اتركه فارغاً لحذف الجواب):', 'Write the answer (empty removes it):'), (q && q.answer) || ''); if (a === null) return; go(async function () { await rpc('wb_q_answer', { p_qid: Number(el.dataset.id), p_answer: a }); await loadTab(); }); },
     'wb-qdel': function (el) { go(async function () { await rpc('wb_q_delete', { p_qid: Number(el.dataset.id) }); await loadTab(); }); },
     'wb-padd': function () { var q = (($q('#wb-pq') || {}).value || '').trim(), o = (($q('#wb-po') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); if (q.length < 2 || o.length < 2) { W.err = T('اكتب السؤال وخيارين على الأقل', 'Enter a question and at least 2 options'); return redraw(); } go(async function () { await rpc('wb_poll_save', { p_id: W.id, p_question: q, p_options: o }); W.pq = ''; W.po = ''; await loadTab(); }); },
+    'wb-zimp': function () {
+      var id = W.id, f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.xlsx,.xls,text/csv'; f.style.display = 'none'; document.body.appendChild(f);
+      f.onchange = function () { var file = f.files && f.files[0]; f.remove(); if (!file) return;
+        go(async function () {
+          var aoa; if (/\.csv$/i.test(file.name) || /csv/.test(file.type)) aoa = csvParse(new TextDecoder('utf-8').decode(await file.arrayBuffer()));
+          else { await loadXlsx(); var X = window.XLSX, wbk = X.read(await file.arrayBuffer(), { type: 'array' }); aoa = X.utils.sheet_to_json(wbk.Sheets[wbk.SheetNames[0]], { header: 1, raw: false }); }
+          var rows = zoomRows(aoa), pool = (await rpc('wb_zoom_pool', { p_id: id })) || [];
+          W.zoom = { file: file.name, pool: pool, rows: zoomMatch(rows, pool) };
+        }); };
+      f.click();
+    },
+    'wb-zx': function () { W.zoom = null; redraw(); },
+    'wb-zapply': function () {
+      var z = W.zoom; if (!z) return; var out = [];
+      z.rows.forEach(function (r, i) { var c = $q('#wbz-c-' + i), s = $q('#wbz-s-' + i); if (c && c.checked && s && s.value) out.push({ u: s.value, m: r.min }); });
+      if (!out.length) { W.err = T('لا صفوف محدَّدة ومطابقة', 'No matched rows selected'); return redraw(); }
+      var seen = {}; out = out.filter(function (x) { if (seen[x.u]) { seen[x.u].m = Math.max(seen[x.u].m, x.m); return false; } seen[x.u] = x; return true; });
+      go(async function () { var n = await rpc('wb_zoom_apply', { p_id: W.id, p_rows: out }); W.zoom = null; W.msg = h(T('✅ حُدّثت مدة ' + n + ' طالب من تقرير Zoom', '✅ Updated ' + n + ' attendees from the Zoom report')); await loadTab(); await loadEvents(); });
+    },
     'wb-cadd': function () { chkAdd(false); },
     'wb-caddp': function () { chkAdd(true); },
     'wb-cpub': function (el) { go(async function () { await rpc('wb_check_publish', { p_check: Number(el.dataset.id) }); await loadTab(); }); },
@@ -545,6 +613,7 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
         saveBlob('attendance-' + String(e.title).slice(0, 30).replace(/[\\/:*?"<>|]+/g, '-') + '.xlsx', new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }));
       });
     },
+    'wb-fjsave': function () { var e = cur(), on = !!(($q('#wb-fj') || {}).checked); go(async function () { await rpc('wb_fj_set', { p_id: e.id, p_on: on }); W.fj = on; W.msg = h(T('✅ حُفظ الخيار', '✅ Saved')); await loadTab(); }); },
     'wb-minsave': function () { var e = cur(), v = Number((($q('#wb-minreq') || {}).value || '').trim() || 0); go(async function () { await rpc('wb_min_set', { p_id: e.id, p_min: v }); W.minReq = v || null; W.msg = h(T('✅ حُفظ الشرط', '✅ Rule saved')); }); },
     'wb-amin': function (el) { var v = window.prompt(T('مدة الحضور بالدقائق:', 'Attendance minutes:'), el.dataset.m || '0'); if (v == null) return; var n = Number(v); if (!isFinite(n) || n < 0) return; go(async function () { await rpc('wb_set_minutes', { p_id: W.id, p_user: el.dataset.u, p_min: Math.round(n) }); await loadTab(); }); },
     'wb-rplay': function (el) { var id = Number(el.dataset.id); go(async function () { var r = await sb().storage.from(BUCKET).createSignedUrl(el.dataset.p, 900); if (r.error) throw new Error(r.error.message); W.urls[id] = r.data.signedUrl; W.play = id; }); },
