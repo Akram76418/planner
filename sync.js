@@ -313,8 +313,12 @@
       st.needLogin = false;
       KINDS.forEach(diff);
       var again = await push(); await pull(); if (again) { await push(); }
-      st.last = Date.now();
-    } catch (e) { st.err = (e && e.message) || 'sync error'; }
+      st.last = Date.now(); st.skew = 0;
+    } catch (e) {
+      st.err = (e && e.message) || 'sync error';
+      /* خلل ساعة مؤقت في الخادم (JWT issued at future): أعد المحاولة تلقائياً بصمت بدل إظهار الخطأ */
+      if (/issued at future|PGRST303/i.test(st.err) && (st.skew = (st.skew || 0) + 1) <= 4) { st.err = ''; setTimeout(function () { try { sync(); } catch (x) {} }, 3000 * st.skew); }
+    }
     st.syncing = false;
     if (typeof render === 'function' && (UI.view === 'dash' || UI.view === 'settings') && !document.getElementById('modal').classList.contains('on')) render();
   }
