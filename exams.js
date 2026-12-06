@@ -73,6 +73,7 @@
       var r = await db().from('ex_exams').select('*, ex_questions(count)').order('created_at', { ascending: false });
       if (r.error) throw new Error(r.error.message);
       X.list = r.data || [];
+      X.cnt = null; try { var cr = await rpc('ex_exam_counts'); X.cnt = {}; (cr || []).forEach(function (c) { X.cnt[c.exam_id] = c; }); } catch (e) { X.cnt = null; }
       try { X.usage = await rpc('ex_ai_usage'); } catch (e) { X.usage = null; }
       if (role() === 'admin') { try { X.ext = (await rpc('ex_external_cohorts')) || []; } catch (e) { X.ext = null; } }
       if (role() === 'admin') { var sr = await db().from('ex_settings').select('*').eq('id', 1).maybeSingle(); X.settings = sr.data || null; }
@@ -97,6 +98,7 @@
       if (X.view === 'res') return top + resHtml();
       return top + stuList();
     }
+    if (X.view === 'bank' || X.view === 'bgrp') return top + bankHtml();
     if (X.view === 'edit') return top + editHtml();
     if (X.view === 'rev') return top + revHtml();
     return top + insList();
@@ -293,14 +295,14 @@
   function insList() {
     var u = X.usage, usage = u ? '<p class="sub">' + h(u.configured ? T('النموذج المجاني: مُفعّل · استدعاءات اليوم ', 'Free LLM: on · calls today ') + u.today_calls + ' / ' + u.daily_limit : T('النموذج المجاني غير مُعدّ: التصحيح بالقواعد فقط، والملتبس يذهب إليك للمراجعة.', 'Free LLM not configured: rules only; ambiguous answers go to you.')) + (u.pending ? ' · ' + h(T('بانتظار إعادة المحاولة: ', 'pending retry: ')) + u.pending : '') + (u.failed_today ? ' · ' + h(T('إخفاقات اليوم: ', 'failures today: ')) + u.failed_today : '') + '</p>' : '';
     var rows = (X.list || []).map(function (e) {
-      var nq = e.ex_questions && e.ex_questions[0] ? e.ex_questions[0].count : 0;
+      var nq = e.ex_questions && e.ex_questions[0] ? e.ex_questions[0].count : 0, cc = X.cnt && X.cnt[e.id]; if (cc) nq = Number(cc.fixed) + Number(cc.drawn);
       return '<div class="row" style="align-items:flex-start"><div class="main"><div class="t">' + h(e.title) + ' ' + (e.published ? '<span class="pill ok">' + h(T('منشور', 'Published')) + '</span>' : '<span class="pill">' + h(T('مسودة', 'Draft')) + '</span>') + (e.released ? ' <span class="pill ok">' + h(T('النتائج مُطلقة', 'Results released')) + '</span>' : '') + '</div>' +
-        '<div class="sub">' + nq + ' ' + h(T('سؤال', 'questions')) + ' · ' + h(T('الشعب: ', 'Cohorts: ')) + h(cohNames(e.cohort_ids)) + audHtml(e) + '</div>' + warnHtml(e, nq) + '</div>' +
+        '<div class="sub">' + nq + ' ' + h(T('سؤال', 'questions')) + (cc && Number(cc.drawn) ? ' (' + cc.fixed + h(T(' ثابت + ', ' fixed + ')) + cc.drawn + h(T(' عشوائي من البنك لكل طالب', ' random from bank per student')) + ')' : '') + ' · ' + h(T('الشعب: ', 'Cohorts: ')) + h(cohNames(e.cohort_ids)) + audHtml(e) + '</div>' + warnHtml(e, nq) + '</div>' +
         '<div class="act" style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm" data-act="xm-edit" data-id="' + e.id + '">' + h(T('تحرير', 'Edit')) + '</button><button class="btn sm pri" data-act="xm-rev" data-id="' + e.id + '">' + h(T('المراجعة والنتائج', 'Review & results')) + '</button>' +
         '<button class="btn sm" data-act="xm-pub" data-id="' + e.id + '">' + h(e.published ? T('إلغاء النشر', 'Unpublish') : T('نشر', 'Publish')) + '</button>' + (e.released ? '<button class="btn sm" data-act="xm-rel" data-m="off" data-id="' + e.id + '">' + h(T('إخفاء النتائج', 'Hide results')) + '</button><span class="pill">' + h(e.release_mode === 'choice' ? T('منشورة: الاختيار فقط', 'Released: choices only') : T('منشورة: مع التبرير', 'Released: with justification')) + '</span><button class="btn sm" data-act="xm-rel" data-m="' + (e.release_mode === 'choice' ? 'full' : 'choice') + '" data-id="' + e.id + '">' + h(e.release_mode === 'choice' ? T('تحويل: مع التبرير', 'Switch: with justification') : T('تحويل: الاختيار فقط', 'Switch: choices only')) + '</button>' : '<button class="btn sm" data-act="xm-rel" data-m="full" data-id="' + e.id + '">' + h(T('إطلاق النتائج (مع التبرير)', 'Release (with justification)')) + '</button><button class="btn sm" data-act="xm-rel" data-m="choice" data-id="' + e.id + '">' + h(T('إطلاق الدرجات بدون التبرير', 'Release choices only')) + '</button>') + '' +
         '<button class="btn sm bad" data-act="xm-del" data-id="' + e.id + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد الحذف النهائي', 'Click to confirm')) + '">' + h(T('حذف', 'Delete')) + '</button></div></div>';
     }).join('');
-    return '<div class="card"><h2>' + h(T('الاختبارات', 'Exams')) + '</h2>' + usage + settingsHtml() + externalHtml() + '<button class="btn pri" data-act="xm-new">+ ' + h(T('اختبار جديد', 'New exam')) + '</button> <button class="btn" data-act="xm-tpl">⬇ ' + h(T('قالب استيراد الأسئلة (Excel)', 'Question import template (Excel)')) + '</button><div class="list" style="margin-top:8px">' + (rows || '<div class="empty">' + h(T('لا اختبارات بعد', 'No exams yet')) + '</div>') + '</div>' +
+    return '<div class="card"><h2>' + h(T('الاختبارات', 'Exams')) + '</h2>' + usage + settingsHtml() + externalHtml() + '<button class="btn pri" data-act="xm-new">+ ' + h(T('اختبار جديد', 'New exam')) + '</button> <button class="btn" data-act="xb-open">🏦 ' + h(T('بنك الأسئلة', 'Question bank')) + '</button> <button class="btn" data-act="xm-tpl">⬇ ' + h(T('قالب استيراد الأسئلة (Excel)', 'Question import template (Excel)')) + '</button><div class="list" style="margin-top:8px">' + (rows || '<div class="empty">' + h(T('لا اختبارات بعد', 'No exams yet')) + '</div>') + '</div>' +
       '<p class="sub">' + h(T('الطلبة الخارجيون: أنشئ لهم حسابات من «إدارة ← إنشاء حسابات» برفع Excel (الرقم الجامعي والاسم) إلى شعبة خارجية، وكلمتهم الافتراضية 12345678، ثم اختر هذه الشعبة في الاختبار.', 'External students: create accounts via Admin → Create accounts with an Excel upload into an "external" cohort (default password 12345678), then pick that cohort in the exam.')) + '</p></div>';
   }
   function settingsHtml() {
@@ -347,10 +349,7 @@
     }).filter(function (c) { return c.k; }).slice(0, 20);
   }
   function blankQ() { return { id: null, stem: '', options: ['', '', '', ''], correct: [], multi: false, category: '', time_sec: '', key: '', concepts: '' }; }
-  function editHtml() {
-    var E = X.ed, e = E.exam;
-    var coh = '<div class="xm-chips">' + (X.cohorts || []).filter(function (c) { return c.is_active !== false; }).map(function (c) { return '<label><input type="checkbox" data-ex="coh" value="' + c.id + '"' + ((e.cohort_ids || []).indexOf(c.id) > -1 ? ' checked' : '') + '> ' + h(c.name) + '</label>'; }).join('') + '</div>';
-    var qs = E.qs.map(function (q, qi) {
+  function qCardHtml(q, qi) {
       return '<div class="xm-rv" data-qi="' + qi + '"><div style="display:flex;justify-content:space-between"><b>' + h(T('سؤال ', 'Question ')) + (qi + 1) + '</b><button class="btn sm bad" data-act="xm-qdel" data-i="' + qi + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد حذف السؤال', 'Click to confirm')) + '">✕</button></div>' +
         '<label>' + h(T('نص السؤال', 'Question text')) + '<textarea data-q="stem" rows="2" style="width:100%">' + h(q.stem) + '</textarea></label>' +
         '<div class="sub">' + h(T('الخيارات (علّم الصحيح)', 'Options (tick the correct)')) + '</div>' +
@@ -360,7 +359,11 @@
         '<div class="form"><label>' + h(T('التصنيف (اختياري)', 'Category (optional)')) + '<input data-q="category" value="' + h(q.category) + '"></label><label>' + h(T('زمن هذا السؤال بالثواني (اختياري)', 'Seconds for this question (optional)')) + '<input data-q="time_sec" inputmode="numeric" value="' + h(q.time_sec) + '"></label></div>' +
         '<label>' + h(T('معيار التبرير: الفكرة الصحيحة (للمصحّح الآلي فقط، لا يراه الطالب)', 'Rubric: key reasoning (grader only; hidden from students)')) + '<textarea data-q="key" rows="2" style="width:100%">' + h(q.key) + '</textarea></label>' +
         '<label>' + h(T('المفاهيم المطلوبة مع مرادفاتها (سطر لكل مفهوم: المفهوم = مرادف1، مرادف2 — عربي وإنجليزي). يُصحَّح تلقائياً بالقواعد دون أي استدعاء خارجي حين تتطابق ≥80٪ من المفاهيم.', 'Required concepts with synonyms (one line each: concept = syn1, syn2 — Arabic & English). Auto-graded by rules, no external call, when ≥80% match.')) + '<textarea data-q="concepts" rows="4" dir="auto" style="width:100%" placeholder="انقباض الرحم = انقباضات الرحم، uterine contraction\nوقف النزف = النزف بعد الولادة، postpartum bleeding">' + h(q.concepts) + '</textarea></label></div>';
-    }).join('');
+  }
+  function editHtml() {
+    var E = X.ed, e = E.exam;
+    var coh = '<div class="xm-chips">' + (X.cohorts || []).filter(function (c) { return c.is_active !== false; }).map(function (c) { return '<label><input type="checkbox" data-ex="coh" value="' + c.id + '"' + ((e.cohort_ids || []).indexOf(c.id) > -1 ? ' checked' : '') + '> ' + h(c.name) + '</label>'; }).join('') + '</div>';
+    var qs = E.qs.map(qCardHtml).join('');
     return '<div class="card xm-ed"><div style="display:flex;gap:8px;align-items:center"><button class="btn sm" data-act="xm-back">' + h(T('رجوع', 'Back')) + '</button><b>' + h(e.id ? T('تحرير الاختبار', 'Edit exam') : T('اختبار جديد', 'New exam')) + '</b></div>' +
       '<div class="form"><label>' + h(T('العنوان', 'Title')) + '<input id="xm-title" value="' + h(e.title || '') + '" maxlength="200"></label>' +
       '<label>' + h(T('يفتح في (اختياري)', 'Opens at (optional)')) + '<input id="xm-open" type="datetime-local" value="' + h(dtv(e.opens_at)) + '"></label>' +
@@ -375,15 +378,16 @@
       '<label>' + h(T('عرض النتيجة للطالب', 'Result visibility')) + '<select id="xm-fm"><option value="after_release"' + (e.feedback_mode !== 'immediate' ? ' selected' : '') + '>' + h(T('بعد أن أطلقها أنا (موصى به)', 'After I release it (recommended)')) + '</option><option value="immediate"' + (e.feedback_mode === 'immediate' ? ' selected' : '') + '>' + h(T('فور التسليم', 'Right after submitting')) + '</option></select></label></div>' +
       '<label>' + h(T('الوصف (اختياري)', 'Description (optional)')) + '<textarea id="xm-desc" rows="2" style="width:100%">' + h(e.description || '') + '</textarea></label>' +
       '<div class="sub" style="margin-top:8px">' + h(T('الشعب المستهدفة', 'Target cohorts')) + '</div>' + coh +
-      '<h3 style="margin-top:14px">' + h(T('الأسئلة', 'Questions')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
+      pkHtml(E) + '<h3 style="margin-top:14px">' + h(T('الأسئلة الثابتة (يراها كل الطلبة)', 'Fixed questions (every student sees them)')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
   }
   function collect() {
-    var E = X.ed; if (!E || X.view !== 'edit') return;
+    var E = X.ed; if (!E || (X.view !== 'edit' && X.view !== 'bgrp')) return;
     var e = E.exam, v = function (id) { var x = $q('#' + id); return x ? x.value : ''; };
     e.title = v('xm-title'); e.description = v('xm-desc'); e.feedback_mode = v('xm-fm') || 'after_release';
     e.opens_at = v('xm-open') ? new Date(v('xm-open')).toISOString() : null; e.closes_at = v('xm-close') ? new Date(v('xm-close')).toISOString() : null;
     e.duration_min = num(v('xm-dur'), null); e.per_question_sec = num(v('xm-pq'), null); if ($q('#xm-nav')) e.nav_mode = v('xm-nav') || 'seq'; if ($q('#xm-ps')) e.page_size = num(v('xm-ps'), 1); if (e.nav_mode === 'free') e.per_question_sec = null; e.choice_weight = num(v('xm-wc'), 1); e.just_weight = num(v('xm-wj'), 1); if ($q('#xm-uj')) { e.use_just = v('xm-uj') !== '0'; if (!e.use_just) e.just_weight = 0; }
     e.cohort_ids = Array.prototype.map.call(document.querySelectorAll('[data-ex="coh"]:checked'), function (c) { return Number(c.value); });
+    if (E.pk) { Array.prototype.forEach.call(document.querySelectorAll('[data-pk]'), function (i) { var r = E.pk.rows.filter(function (x) { return String(x.g) === i.dataset.pk; })[0]; if (r) r.n = Math.max(0, Math.floor(num(i.value, 0)) || 0); }); }
     E.qs.forEach(function (q, qi) {
       var box = document.querySelector('.xm-rv[data-qi="' + qi + '"]'); if (!box) return;
       var g = function (k) { var x = box.querySelector('[data-q="' + k + '"]'); return x ? x.value : ''; };
@@ -397,9 +401,10 @@
     var E = { exam: { cohort_ids: [], choice_weight: 1, just_weight: 1, feedback_mode: 'after_release' }, qs: [] };
     if (id) {
       var r = await db().from('ex_exams').select('*').eq('id', id).single(); if (r.error) throw new Error(r.error.message); E.exam = r.data; E.hadNav = 'nav_mode' in r.data; E.hadUJ = 'use_just' in r.data;
-      var q = await db().from('ex_questions').select('*, justification_rubrics(*)').eq('exam_id', id).order('pos').order('id'); if (q.error) throw new Error(q.error.message);
+      var q = await db().from('ex_questions').select('*, justification_rubrics(*)').eq('exam_id', id).is('grp', null).order('pos').order('id'); E.hasGrp = !q.error; if (q.error && /grp/.test(q.error.message)) q = await db().from('ex_questions').select('*, justification_rubrics(*)').eq('exam_id', id).order('pos').order('id'); if (q.error) throw new Error(q.error.message);
       E.qs = (q.data || []).map(function (x) { var rb = x.justification_rubrics; rb = Array.isArray(rb) ? rb[0] : rb; rb = rb || {}; return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: x.category || '', time_sec: x.time_sec || '', key: rb.key_reasoning || '', concepts: conceptsToText(rb.concepts, rb.required_concepts) }; });
     } else E.qs = [blankQ()];
+    await pkInit(E);
     X.ed = E; X.view = 'edit'; X.msg = '';
   }
   /* ---- استيراد الأسئلة من Excel/CSV: صف لكل سؤال. أي خطأ في أي صف يمنع الاستيراد كله ويُعرض بالتفصيل ---- */
@@ -501,7 +506,7 @@
       var E = X.ed; if (E.qs.length === 1 && !E.qs[0].id && !E.qs[0].stem.trim()) E.qs = [];
       E.qs = E.qs.concat(res.qs);
       if (en && wb) applyExamSheet(window.XLSX.utils.sheet_to_json(wb.Sheets[en], { header: 1, defval: '', raw: false }), E.exam);
-      X.msg = T('أُضيف ' + res.qs.length + ' سؤالاً. راجعها ثم اضغط «حفظ الاختبار» (لم يُحفظ شيء بعد).', res.qs.length + ' questions added. Review them, then press Save (nothing is saved yet).');
+      X.msg = X.view === 'bgrp' ? T('أُضيف ' + res.qs.length + ' سؤالاً. راجعها ثم اضغط «حفظ أسئلة المجموعة» (لم يُحفظ شيء بعد).', res.qs.length + ' questions added. Review them, then press Save group (nothing is saved yet).') : T('أُضيف ' + res.qs.length + ' سؤالاً. راجعها ثم اضغط «حفظ الاختبار» (لم يُحفظ شيء بعد).', res.qs.length + ' questions added. Review them, then press Save (nothing is saved yet).');
     } catch (e) { X.err = (e && e.message) || String(e); }
     redraw();
   }
@@ -519,6 +524,7 @@
       if (!q.multi && q.correct.length > 1) throw new Error(T('السؤال ' + n + ': فعّل «أكثر من إجابة» أو اترك إجابة واحدة', 'Question ' + n + ': enable multi-select or keep one answer'));
       var ts = num(q.time_sec, null); if (ts != null && (ts < 10 || ts > 7200)) throw new Error(T('السؤال ' + n + ': الزمن من 10 إلى 7200 ثانية', 'Question ' + n + ': seconds must be 10–7200'));
     });
+    if (E.pk) E.pk.rows.forEach(function (r) { if (r.n > r.cnt) throw new Error(T('المجموعة «' + r.title + '» فيها ' + r.cnt + ' سؤالاً فقط', 'Group "' + r.title + '" has only ' + r.cnt + ' questions')); });
     if (e.nav_mode === 'free' && (!(e.page_size >= 1 && e.page_size <= 50) || Math.floor(e.page_size) !== e.page_size)) throw new Error(T('عدد الأسئلة في الشاشة من 1 إلى 50', 'Questions per screen must be 1–50'));
     var body = { title: e.title.trim(), description: (e.description || '').trim() || null, cohort_ids: e.cohort_ids, opens_at: e.opens_at, closes_at: e.closes_at, duration_min: e.duration_min, per_question_sec: e.per_question_sec, choice_weight: e.choice_weight, just_weight: e.just_weight, feedback_mode: e.feedback_mode };
     if (e.use_just === false || E.hadUJ) body.use_just = e.use_just !== false;
@@ -533,9 +539,10 @@
       var rb = await db().from('justification_rubrics').upsert({ question_id: q.id, key_reasoning: q.key.trim(), required_concepts: parseConcepts(q.concepts).map(function (c) { return c.k; }), concepts: parseConcepts(q.concepts) });
       if (rb.error) throw new Error(rb.error.message);
     }
-    var all = await db().from('ex_questions').select('id').eq('exam_id', e.id);
+    var all = E.hasGrp ? await db().from('ex_questions').select('id').eq('exam_id', e.id).is('grp', null) : await db().from('ex_questions').select('id').eq('exam_id', e.id);
     var gone = (all.data || []).map(function (x) { return x.id; }).filter(function (id) { return keep.indexOf(id) < 0; });
     if (gone.length) { var d = await db().from('ex_questions').delete().in('id', gone); if (d.error) throw new Error(d.error.message); }
+    if (E.pk && pkSig(E) !== E.pk.orig) await rpc('ex_bank_apply', { p_exam: e.id, p_picks: E.pk.rows.filter(function (r) { return r.n > 0; }).map(function (r) { return { g: r.g, n: r.n }; }) });
     await load(); X.view = 'list'; X.ed = null; X.msg = T('تم حفظ الاختبار', 'Exam saved');
   }
 
@@ -606,6 +613,105 @@
     var ws = window.XLSX.utils.json_to_sheet(rows), wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, ws, 'Results'); window.XLSX.writeFile(wb, 'exam-' + X.rv.exam.id + '.xlsx');
   }
 
+  var ACTS_BK;
+  /* ───────── بنك الأسئلة: بنك ← مجموعات (شباتر) ← أسئلة، والسحب العشوائي في الاختبار ───────── */
+  function bkMissing(m) { return /ex_banks|ex_bank_groups|ex_bank_qs|ex_exam_picks|schema cache|does not exist/i.test(String(m || '')); }
+  function bkErr(r) { if (r.error) { if (bkMissing(r.error.message)) throw new Error(T('لم يُفعَّل البنك بعد: شغّل ملف exams-bank.sql في Supabase (خارج أوقات الاختبارات).', 'Bank not enabled: run exams-bank.sql in Supabase (outside exam hours).')); throw new Error(r.error.message); } return r.data; }
+  function cnt1(x, k) { return x && x[k] && x[k][0] ? x[k][0].count : 0; }
+  async function bkBanks() { var B = X.bk; B.banks = bkErr(await db().from('ex_banks').select('*, ex_bank_groups(count)').order('created_at', { ascending: false })) || []; }
+  async function bkGroups() { var B = X.bk; B.groups = bkErr(await db().from('ex_bank_groups').select('*, ex_bank_qs(count)').eq('bank_id', B.bankId).order('pos').order('id')) || []; }
+  async function bkQs() {
+    var B = X.bk, d = bkErr(await db().from('ex_bank_qs').select('*').eq('group_id', B.gid).order('pos').order('id')) || [];
+    X.ed = { exam: {}, qs: d.map(function (x) { return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: '', time_sec: x.time_sec || '', key: x.key_reasoning || '', concepts: conceptsToText(x.concepts, x.required_concepts) }; }) };
+    if (!X.ed.qs.length) X.ed.qs = [blankQ()];
+  }
+  function bankHtml() {
+    var B = X.bk || (X.bk = { level: 'banks' }), top = '';
+    var up = '<button class="btn sm" data-act="xb-up">← ' + h(B.level === 'banks' ? T('الاختبارات', 'Exams') : T('رجوع', 'Back')) + '</button>';
+    var bank = (B.banks || []).filter(function (b) { return b.id === B.bankId; })[0], grp = (B.groups || []).filter(function (g) { return g.id === B.gid; })[0];
+    var crumbs = '<b>🏦 ' + h(T('بنك الأسئلة', 'Question bank')) + '</b>' + (bank ? ' › <b>' + h(bank.title) + '</b>' : '') + (B.level === 'qs' && grp ? ' › <b>' + h(grp.title) + '</b>' : '');
+    var head = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + up + crumbs + '</div>';
+    if (B.level === 'banks') {
+      var rows = (B.banks || []).map(function (b) { return '<div class="row"><div class="main"><div class="t">' + h(b.title) + '</div><div class="sub">' + cnt1(b, 'ex_bank_groups') + ' ' + h(T('مجموعة (شباتر)', 'groups')) + '</div></div><div class="act" style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm pri" data-act="xb-bank" data-id="' + b.id + '">' + h(T('فتح', 'Open')) + '</button><button class="btn sm" data-act="xb-ren" data-k="bank" data-id="' + b.id + '">' + h(T('إعادة تسمية', 'Rename')) + '</button><button class="btn sm bad" data-act="xb-del" data-k="bank" data-id="' + b.id + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد حذف البنك وكل أسئلته', 'Click to confirm deleting the bank and all its questions')) + '">' + h(T('حذف', 'Delete')) + '</button></div></div>'; }).join('');
+      return '<div class="card xm-ed">' + head + '<p class="sub">' + h(T('أنشئ بنكاً لكل مساق، وقسّمه إلى مجموعات تمثل شباتر المساق، وأضف الأسئلة لكل مجموعة. ثم في أي اختبار حدّد كم سؤالاً يُسحب عشوائياً من كل مجموعة، فيحصل كل طالب على أسئلة مختلفة.', 'Create a bank per course, split it into groups (chapters), add questions to each group. Then in any exam choose how many random questions to draw from each group, so each student gets different questions.')) + '</p>' +
+        '<div class="form" style="align-items:end"><label>' + h(T('بنك جديد (اسم المساق)', 'New bank (course name)')) + '<input id="xb-nb" maxlength="150"></label><button class="btn pri" data-act="xb-addbank">+ ' + h(T('إنشاء', 'Create')) + '</button></div><div class="list" style="margin-top:8px">' + (rows || '<div class="empty">' + h(T('لا بنوك بعد', 'No banks yet')) + '</div>') + '</div></div>';
+    }
+    if (B.level === 'groups') {
+      var gr = (B.groups || []).map(function (g) { return '<div class="row"><div class="main"><div class="t">' + h(g.title) + '</div><div class="sub">' + cnt1(g, 'ex_bank_qs') + ' ' + h(T('سؤال', 'questions')) + '</div></div><div class="act" style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm pri" data-act="xb-grp" data-id="' + g.id + '">' + h(T('الأسئلة', 'Questions')) + '</button><button class="btn sm" data-act="xb-ren" data-k="grp" data-id="' + g.id + '">' + h(T('إعادة تسمية', 'Rename')) + '</button><button class="btn sm bad" data-act="xb-del" data-k="grp" data-id="' + g.id + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد حذف المجموعة وأسئلتها', 'Click to confirm deleting the group and its questions')) + '">' + h(T('حذف', 'Delete')) + '</button></div></div>'; }).join('');
+      return '<div class="card xm-ed">' + head + '<p class="sub">' + h(T('كل مجموعة تمثل شباتر أو وحدة من المساق (مثل: الفصل الأول). الاختبارات الجارية لا تتأثر بتعديل البنك، فنسخة الأسئلة تُؤخذ عند حفظ الاختبار.', 'Each group is a chapter or unit. Running exams are not affected by bank edits: questions are copied when you save the exam.')) + '</p>' +
+        '<div class="form" style="align-items:end"><label>' + h(T('مجموعة جديدة (اسم الفصل/الشباتر)', 'New group (chapter name)')) + '<input id="xb-ng" maxlength="100"></label><button class="btn pri" data-act="xb-addgrp">+ ' + h(T('إضافة', 'Add')) + '</button></div><div class="list" style="margin-top:8px">' + (gr || '<div class="empty">' + h(T('لا مجموعات بعد', 'No groups yet')) + '</div>') + '</div></div>';
+    }
+    var E = X.ed;
+    return '<div class="card xm-ed">' + head + '<p class="sub">' + h(T('أسئلة هذه المجموعة. يمكنك إضافتها يدوياً أو استيرادها دفعة واحدة من Excel/CSV (نفس قالب الاختبارات).', 'Questions of this group. Add manually or import from Excel/CSV (same template as exams).')) + '</p>' +
+      '<p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد من Excel / CSV', 'Import from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير', 'Export')) + '</button></p>' +
+      E.qs.map(qCardHtml).join('') + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn pri" data-act="xb-qsave"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ أسئلة المجموعة', 'Save group questions')) + '</button></div></div>';
+  }
+  async function bkSaveGroup() {
+    collect(); var E = X.ed, B = X.bk;
+    E.qs.forEach(function (q, i) {
+      var n = i + 1; if (!q.stem.trim()) throw new Error(T('نص السؤال ' + n + ' فارغ', 'Question ' + n + ' is empty'));
+      if (q.options.some(function (o) { return !o.trim(); })) throw new Error(T('السؤال ' + n + ': خيار فارغ', 'Question ' + n + ': empty option'));
+      if (!q.correct.length) throw new Error(T('السؤال ' + n + ': علّم الإجابة الصحيحة', 'Question ' + n + ': mark the correct answer'));
+      if (!q.multi && q.correct.length > 1) throw new Error(T('السؤال ' + n + ': فعّل «أكثر من إجابة» أو اترك إجابة واحدة', 'Question ' + n + ': enable multi-select or keep one answer'));
+      var ts = num(q.time_sec, null); if (ts != null && (ts < 10 || ts > 7200)) throw new Error(T('السؤال ' + n + ': الزمن من 10 إلى 7200 ثانية', 'Question ' + n + ': seconds must be 10–7200'));
+    });
+    var keep = [];
+    for (var i = 0; i < E.qs.length; i++) {
+      var q = E.qs[i], cs = parseConcepts(q.concepts), row = { group_id: B.gid, pos: i + 1, stem: q.stem.trim(), options: q.options.map(function (o) { return o.trim(); }), correct_options: q.correct.slice().sort(function (a, b) { return a - b; }), multi_select: !!q.multi, time_sec: num(q.time_sec, null), key_reasoning: q.key.trim(), concepts: cs, required_concepts: cs.map(function (c) { return c.k; }) };
+      var w = q.id ? await db().from('ex_bank_qs').update(row).eq('id', q.id).select('id').single() : await db().from('ex_bank_qs').insert(row).select('id').single();
+      bkErr(w); q.id = w.data.id; keep.push(q.id);
+    }
+    var all = bkErr(await db().from('ex_bank_qs').select('id').eq('group_id', B.gid)) || [];
+    var gone = all.map(function (x) { return x.id; }).filter(function (id) { return keep.indexOf(id) < 0; });
+    if (gone.length) bkErr(await db().from('ex_bank_qs').delete().in('id', gone));
+    await bkQs(); X.msg = T('حُفظت أسئلة المجموعة (' + keep.length + ')', 'Group saved (' + keep.length + ')');
+  }
+  /* قسم السحب داخل محرر الاختبار */
+  function pkSig(E) { return JSON.stringify((E.pk.rows || []).filter(function (r) { return r.n > 0; }).map(function (r) { return [r.g, r.n]; })); }
+  async function pkRows(E, picks) {
+    var m = {}; (picks || []).forEach(function (x) { m[x.group_id] = x.n; });
+    var g = bkErr(await db().from('ex_bank_groups').select('id,title,pos,ex_bank_qs(count)').eq('bank_id', Number(E.pk.bankId)).order('pos').order('id')) || [];
+    E.pk.rows = g.map(function (r) { return { g: r.id, title: r.title, cnt: cnt1(r, 'ex_bank_qs'), n: m[r.id] || 0 }; });
+  }
+  async function pkInit(E) {
+    E.pk = null;
+    try {
+      var b = await db().from('ex_banks').select('id,title').order('created_at', { ascending: false }); if (b.error) return;
+      E.pk = { banks: b.data || [], bankId: '', rows: [], orig: '[]' };
+      if (E.exam.id) {
+        var p = await db().from('ex_exam_picks').select('group_id,n').eq('exam_id', E.exam.id);
+        if (!p.error && p.data && p.data.length) {
+          var g = await db().from('ex_bank_groups').select('id,bank_id').in('id', p.data.map(function (x) { return x.group_id; }));
+          if (g.data && g.data.length) { E.pk.bankId = String(g.data[0].bank_id); await pkRows(E, p.data); }
+        }
+      }
+      E.pk.orig = pkSig(E);
+    } catch (e) { E.pk = null; }
+  }
+  function pkHtml(E) {
+    if (!E.pk) return '<div class="sub" style="margin-top:12px">' + h(T('السحب العشوائي من بنك الأسئلة غير مفعّل (شغّل exams-bank.sql).', 'Random draw from the question bank is not enabled (run exams-bank.sql).')) + '</div>';
+    var P = E.pk, tot = P.rows.reduce(function (s0, r) { return s0 + (r.n || 0); }, 0);
+    var sel = '<select id="xm-pbank" data-ex="pbank"><option value="">' + h(T('— بلا سحب من بنك —', '— no bank draw —')) + '</option>' + P.banks.map(function (b) { return '<option value="' + b.id + '"' + (String(b.id) === String(P.bankId) ? ' selected' : '') + '>' + h(b.title) + '</option>'; }).join('') + '</select>';
+    var rows = P.bankId ? (P.rows.length ? P.rows.map(function (r) { return '<div class="row"><div class="main"><div class="t">' + h(r.title) + '</div><div class="sub">' + h(T('المتاح في المجموعة: ', 'Available: ')) + r.cnt + '</div></div><div class="act"><label class="sub">' + h(T('اسحب عشوائياً', 'Draw')) + ' <input type="number" min="0" max="' + r.cnt + '" inputmode="numeric" style="width:80px" data-pk="' + r.g + '" value="' + (r.n || 0) + '"></label></div></div>'; }).join('') : '<div class="empty">' + h(T('هذا البنك بلا مجموعات', 'This bank has no groups')) + '</div>') : '';
+    return '<div class="card" style="margin-top:14px;border:1px solid var(--accent,#0b8a97)"><h3 style="margin:0 0 4px">🏦 ' + h(T('السحب العشوائي من بنك الأسئلة', 'Random draw from the question bank')) + '</h3>' +
+      '<p class="sub">' + h(T('اختر بنكاً ثم حدّد كم سؤالاً يُسحب من كل مجموعة. يحصل كل طالب على مجموعة أسئلة مختلفة تُسحب عند بدئه الاختبار وتبقى ثابتة له. لا يمكن تغيير السحب بعد أن يبدأ أي طالب.', 'Pick a bank and how many questions to draw from each group. Each student gets a different set, drawn when they start and fixed for them. The draw cannot be changed once a student has started.')) + '</p>' +
+      '<label>' + h(T('البنك', 'Bank')) + sel + '</label>' + rows + (P.bankId ? '<div class="sub" style="margin-top:6px">' + h(T('إجمالي المسحوب لكل طالب: ', 'Drawn per student: ')) + '<b>' + tot + '</b> ' + h(T('+ الأسئلة الثابتة أدناه', '+ the fixed questions below')) + '</div>' : '') + '</div>';
+  }
+  Object.assign(ACTS_BK = {}, {
+    'xb-open': function () { X.bk = { level: 'banks' }; X.view = 'bank'; go(bkBanks); },
+    'xb-up': function () { var B = X.bk; X.msg = ''; if (B.level === 'qs') { B.level = 'groups'; X.ed = null; X.view = 'bank'; go(bkGroups); } else if (B.level === 'groups') { B.level = 'banks'; go(bkBanks); } else { back(); go(load); } },
+    'xb-addbank': function () { var t = (($q('#xb-nb') || {}).value || '').trim(); if (!t) { X.err = T('اكتب اسم البنك', 'Enter a bank name'); return redraw(); } go(async function () { bkErr(await db().from('ex_banks').insert({ title: t })); await bkBanks(); }); },
+    'xb-bank': function (el) { var B = X.bk; B.bankId = Number(el.dataset.id); B.level = 'groups'; go(bkGroups); },
+    'xb-addgrp': function () { var t = (($q('#xb-ng') || {}).value || '').trim(), B = X.bk; if (!t) { X.err = T('اكتب اسم المجموعة', 'Enter a group name'); return redraw(); } go(async function () { bkErr(await db().from('ex_bank_groups').insert({ bank_id: B.bankId, title: t, pos: (B.groups || []).length + 1 })); await bkGroups(); }); },
+    'xb-grp': function (el) { var B = X.bk; B.gid = Number(el.dataset.id); B.level = 'qs'; X.view = 'bgrp'; go(bkQs); },
+    'xb-ren': function (el) {
+      var B = X.bk, isB = el.dataset.k === 'bank', id = Number(el.dataset.id), cur = ((isB ? B.banks : B.groups) || []).filter(function (x) { return x.id === id; })[0], t = window.prompt(T('الاسم الجديد:', 'New name:'), cur ? cur.title : ''); if (t == null || !t.trim()) return;
+      go(async function () { bkErr(await db().from(isB ? 'ex_banks' : 'ex_bank_groups').update({ title: t.trim() }).eq('id', id)); if (isB) await bkBanks(); else await bkGroups(); });
+    },
+    'xb-del': function (el) { var B = X.bk, isB = el.dataset.k === 'bank', id = Number(el.dataset.id); go(async function () { bkErr(await db().from(isB ? 'ex_banks' : 'ex_bank_groups').delete().eq('id', id)); if (isB) await bkBanks(); else await bkGroups(); }); },
+    'xb-qsave': function () { go(bkSaveGroup); }
+  });
+
   /* ───────── الأحداث ───────── */
   var ACTS = {
     'xm-back': function () { back(); go(load); },
@@ -668,11 +774,13 @@
     'xm-csv': function () { exportCsv(); },
     'xm-xl': function () { go(exportXlsx); }
   };
+  Object.assign(ACTS, ACTS_BK);
   window.EXTRA_ACT = Object.assign(window.EXTRA_ACT || {}, ACTS);
 
   document.addEventListener('change', function (e) {
     var t = e.target, k = t.dataset && t.dataset.ex; if (!k) return;
     if (k === 'nav' && X.view === 'edit') { collect(); redraw(); return; }
+    if (k === 'pbank' && X.view === 'edit' && X.ed && X.ed.pk) { collect(); var P = X.ed.pk; P.bankId = t.value; P.rows = []; (async function () { try { if (P.bankId) await pkRows(X.ed, []); } catch (er) { X.err = er.message; } redraw(); })(); return; }
     if (k === 'fopt' && X.run && X.run.free) {
       var R2 = X.run, qid = Number(t.dataset.q), i2 = Number(t.dataset.i), a2 = R2.ans[qid], q2 = R2.qs.filter(function (x) { return x.id === qid; })[0];
       if (!a2 || !q2) return;
