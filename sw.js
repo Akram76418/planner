@@ -1,5 +1,5 @@
 /* Service worker: يعمل التطبيق دون إنترنت، ويتحدّث تلقائياً عند توفر الاتصال. ارفع VERSION عند تغيير أي ملف. */
-const VERSION = 'planner-v129';
+const VERSION = 'planner-v130';
 const CDN_CACHE = 'planner-cdn';          // مكتبات الخارج والخطوط: لا تُحذف عند تحديث النسخة حتى يعمل التطبيق دون نت دائماً
 const SHELL = ['./', './index.html', './config.js', './sync.js', './comm.js', './exams.js', './rs.js', './wb.js', './bks.js', './ext.js', './logs.js', './ledger.js', './takaful.js', './booking.js', './iv.js', './logo.png', './manifest.json', './icon-192.png', './icon-512.png'];
 const CDN_PRE = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js', 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600&display=swap'];
@@ -41,8 +41,8 @@ self.addEventListener('fetch', e => {
   );
 });
 self.addEventListener('push', e => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'My Daily Planner', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'My Daily Planner', { body: d.body || '', tag: d.tag || undefined, vibrate: [200, 100, 200], data: { url: d.url || './index.html' } }));
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'Comprehensive Academic Platform', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Comprehensive Academic Platform', { body: d.body || '', tag: d.tag || undefined, vibrate: [200, 100, 200], data: { url: d.url || './index.html' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

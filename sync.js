@@ -1,4 +1,4 @@
-/* My Daily Planner — accounts + offline-first sync (Supabase).
+/* Comprehensive Academic Platform — accounts + offline-first sync (Supabase).
    Loaded before the app script. Uses the app's globals (S, UI, DB, idbGet, idbPut, render, toast, t, L, esc, $) lazily.
    Without config.js values the app runs in local-only mode. */
 (function () {
@@ -27,8 +27,8 @@
   }
 
   var AUTH_T = {
-    ar: { title: 'منظّم أعمالي اليومية', login: 'تسجيل الدخول', signup: 'إنشاء حساب بالبريد', request: 'طلب تسجيل (طلبة / موظفون)', forgot: 'نسيت كلمة المرور', email: 'البريد الإلكتروني', ident: 'البريد الإلكتروني أو الرقم الأكاديمي / الوظيفي', pass: 'كلمة المرور', local: 'المتابعة دون حساب (على هذا الجهاز فقط)', back: 'رجوع', sendReset: 'إرسال رابط الاستعادة', newPass: 'كلمة مرور جديدة', setPass: 'حفظ كلمة المرور', checkMail: 'تحقق من بريدك الإلكتروني لإكمال الخطوة.', short: 'كلمة المرور 8 أحرف على الأقل', bad: 'تحقق من البريد وكلمة المرور', hint: 'يمكنك فتح التطبيق من أجهزة متعددة بالحساب نفسه. كل حساب مستقل عن الحسابات الأخرى.' },
-    en: { title: 'My Daily Planner', login: 'Sign in', signup: 'Create account by email', request: 'Request registration (students / staff)', forgot: 'Forgot password', email: 'Email', ident: 'Email, academic or employee number', pass: 'Password', local: 'Continue without an account (this device only)', back: 'Back', sendReset: 'Send reset link', newPass: 'New password', setPass: 'Save password', checkMail: 'Check your email to finish.', short: 'Password must be at least 8 characters', bad: 'Check the email and password', hint: 'Open the app on several devices with the same account. Every account is separate from the others.' }
+    ar: { title: 'المنصة الأكاديمية الشاملة', login: 'تسجيل الدخول', signup: 'إنشاء حساب بالبريد', request: 'طلب تسجيل (طلبة / موظفون)', forgot: 'نسيت كلمة المرور', email: 'البريد الإلكتروني', ident: 'البريد الإلكتروني أو الرقم الأكاديمي / الوظيفي', pass: 'كلمة المرور', local: 'المتابعة دون حساب (على هذا الجهاز فقط)', back: 'رجوع', sendReset: 'إرسال رابط الاستعادة', newPass: 'كلمة مرور جديدة', setPass: 'حفظ كلمة المرور', checkMail: 'تحقق من بريدك الإلكتروني لإكمال الخطوة.', short: 'كلمة المرور 8 أحرف على الأقل', bad: 'تحقق من البريد وكلمة المرور', hint: 'يمكنك فتح التطبيق من أجهزة متعددة بالحساب نفسه. كل حساب مستقل عن الحسابات الأخرى.' },
+    en: { title: 'Comprehensive Academic Platform', login: 'Sign in', signup: 'Create account by email', request: 'Request registration (students / staff)', forgot: 'Forgot password', email: 'Email', ident: 'Email, academic or employee number', pass: 'Password', local: 'Continue without an account (this device only)', back: 'Back', sendReset: 'Send reset link', newPass: 'New password', setPass: 'Save password', checkMail: 'Check your email to finish.', short: 'Password must be at least 8 characters', bad: 'Check the email and password', hint: 'Open the app on several devices with the same account. Every account is separate from the others.' }
   };
   function lang() { try { var l = (typeof S !== 'undefined' && S.meta && S.meta.lang) || localStorage.getItem('planner_lang') || (navigator.language || 'ar').slice(0, 2); return l === 'en' ? 'en' : 'ar'; } catch (e) { return 'ar'; } }
   function A(k) { var l = lang(); return (AUTH_T[l] || AUTH_T.ar)[k]; }
