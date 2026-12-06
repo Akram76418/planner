@@ -217,6 +217,7 @@
     var R = X.run; if (!R) return;
     if (!auto) { if (!R.sel.length) { X.err = T('اختر إجابة أولاً', 'Choose an answer first'); return redraw(); } if (!noJ() && R.text.trim().length < 5) { X.err = T('اكتب تبريرك (5 أحرف على الأقل)', 'Write your reasoning (min 5 characters)'); return redraw(); } }
     R.sent = true; stopTick();
+    if (!auto) { var sb = $q('.xm-pager .btn.pri'); if (sb) { sb.disabled = true; sb.textContent = T('جارٍ الإرسال…', 'Submitting…'); } }
     var sg = { paste: R.sig.paste, blur: R.sig.blur, typed_ms: R.t0 ? Math.max(0, (R.t1 || Date.now()) - R.t0) : 0, keys: R.sig.keys };
     await go(async function () {
       var r;
@@ -410,7 +411,7 @@
       '<div class="xq-row">' + (q.options.length < 10 ? '<button class="btn sm" data-act="xm-oadd" data-i="' + qi + '">＋ ' + h(T('خيار', 'Option')) + '</button>' : '') +
       '<label class="ck"><input type="checkbox" data-q="multi"' + (q.multi ? ' checked' : '') + '> ' + h(T('أكثر من إجابة صحيحة (درجة جزئية)', 'Multiple correct answers (partial credit)')) + '</label></div>' +
       '<details class="xq-adv"' + (adv ? ' open' : '') + '><summary>⚙ ' + h(T('خيارات متقدمة: التصنيف، زمن السؤال، معيار التبرير', 'Advanced: category, time, justification rubric')) + '</summary>' +
-      '<div class="form"><label>' + h(T('التصنيف (اختياري)', 'Category (optional)')) + '<input data-q="category" value="' + h(q.category) + '"></label><label>' + h(T('زمن هذا السؤال بالثواني (اختياري)', 'Seconds for this question (optional)')) + '<input data-q="time_sec" inputmode="numeric" value="' + h(q.time_sec) + '"></label></div>' +
+      '<div class="form"><label>' + h(T('التصنيف (اختياري)', 'Category (optional)')) + '<input data-q="category" value="' + h(q.category) + '"></label></div>' +
       '<label>' + h(T('معيار التبرير: الفكرة الصحيحة (للمصحّح الآلي فقط، لا يراه الطالب)', 'Rubric: key reasoning (grader only; hidden from students)')) + '<textarea data-q="key" rows="2" style="width:100%">' + h(q.key) + '</textarea></label>' +
       '<label>' + h(T('المفاهيم المطلوبة مع مرادفاتها (سطر لكل مفهوم: المفهوم = مرادف1، مرادف2 — عربي وإنجليزي). يُصحَّح تلقائياً بالقواعد دون أي استدعاء خارجي حين تتطابق ≥80٪ من المفاهيم.', 'Required concepts with synonyms (one line each: concept = syn1, syn2 — Arabic & English). Auto-graded by rules, no external call, when ≥80% match.')) + '<textarea data-q="concepts" rows="4" dir="auto" style="width:100%" placeholder="انقباض الرحم = انقباضات الرحم، uterine contraction\nوقف النزف = النزف بعد الولادة، postpartum bleeding">' + h(q.concepts) + '</textarea></label></details></div>';
   }
@@ -423,7 +424,6 @@
       '<label>' + h(T('يفتح في (اختياري)', 'Opens at (optional)')) + '<input id="xm-open" type="datetime-local" value="' + h(dtv(e.opens_at)) + '"></label>' +
       '<label>' + h(T('يُغلق في (اختياري)', 'Closes at (optional)')) + '<input id="xm-close" type="datetime-local" value="' + h(dtv(e.closes_at)) + '"></label>' +
       '<label>' + h(T('المدة الكلية بالدقائق (اتركها فارغة لعدم التحديد)', 'Total minutes (blank = none)')) + '<input id="xm-dur" inputmode="numeric" value="' + h(e.duration_min || '') + '"></label>' +
-      '<label>' + h(T('زمن كل سؤال بالثواني (اتركه فارغاً لعدم التحديد)', 'Seconds per question (blank = none)')) + '<input id="xm-pq" inputmode="numeric" value="' + h(e.per_question_sec || '') + '"></label>' +
       '<label>' + h(T('نمط التنقل بين الأسئلة', 'Question navigation')) + '<select id="xm-nav" data-ex="nav"' + (e.locked ? ' disabled' : '') + '><option value="seq"' + (e.nav_mode !== 'free' ? ' selected' : '') + '>' + h(T('تسلسلي: سؤال بسؤال ولا رجوع للسابق', 'Sequential: one by one, no going back')) + '</option><option value="free"' + (e.nav_mode === 'free' ? ' selected' : '') + '>' + h(T('تنقل حر (مثل مودل): لوحة أسئلة، رجوع وتعديل، تعليم للمراجعة', 'Free navigation (Moodle-style): question panel, go back, flag')) + '</option></select></label>' +
       (e.nav_mode === 'free' ? '<label>' + h(T('عدد الأسئلة في الشاشة الواحدة (1 إلى 50)', 'Questions per screen (1–50)')) + '<input id="xm-ps" inputmode="numeric" value="' + h(e.page_size || 1) + '"></label><div class="sub">' + h(T('في التنقل الحر لا يُطبَّق زمن كل سؤال، ويبقى الزمن الكلي وموعد الإغلاق فقط. لا يمكن تغيير النمط بعد أن يبدأ أي طالب.', 'Free mode ignores per-question time; only total time and the close time apply. The mode cannot be changed once a student has started.')) + '</div>' : '') +
       '<label>' + h(T('أسئلة الاختبار', 'Exam questions')) + '<select id="xm-uj"' + (e.locked ? ' disabled' : '') + '><option value="1"' + (e.use_just === false ? '' : ' selected') + '>' + h(T('بتبرير علمي (يُقيَّم)', 'With justification (graded)')) + '</option><option value="0"' + (e.use_just === false ? ' selected' : '') + '>' + h(T('بدون تبرير (اختيار فقط)', 'No justification (choice only)')) + '</option></select></label>' +
@@ -439,13 +439,13 @@
     var e = E.exam, v = function (id) { var x = $q('#' + id); return x ? x.value : ''; };
     e.title = v('xm-title'); e.description = v('xm-desc'); e.feedback_mode = v('xm-fm') || 'after_release';
     e.opens_at = v('xm-open') ? new Date(v('xm-open')).toISOString() : null; e.closes_at = v('xm-close') ? new Date(v('xm-close')).toISOString() : null;
-    e.duration_min = num(v('xm-dur'), null); e.per_question_sec = num(v('xm-pq'), null); if ($q('#xm-nav')) e.nav_mode = v('xm-nav') || 'seq'; if ($q('#xm-ps')) e.page_size = num(v('xm-ps'), 1); if (e.nav_mode === 'free') e.per_question_sec = null; e.choice_weight = num(v('xm-wc'), 1); e.just_weight = num(v('xm-wj'), 1); if ($q('#xm-uj')) { e.use_just = v('xm-uj') !== '0'; if (!e.use_just) e.just_weight = 0; }
+    e.duration_min = num(v('xm-dur'), null); if ($q('#xm-pq')) e.per_question_sec = num(v('xm-pq'), null); if ($q('#xm-nav')) e.nav_mode = v('xm-nav') || 'seq'; if ($q('#xm-ps')) e.page_size = num(v('xm-ps'), 1); if (e.nav_mode === 'free') e.per_question_sec = null; e.choice_weight = num(v('xm-wc'), 1); e.just_weight = num(v('xm-wj'), 1); if ($q('#xm-uj')) { e.use_just = v('xm-uj') !== '0'; if (!e.use_just) e.just_weight = 0; }
     e.cohort_ids = Array.prototype.map.call(document.querySelectorAll('[data-ex="coh"]:checked'), function (c) { return Number(c.value); });
     if (E.pk) { Array.prototype.forEach.call(document.querySelectorAll('[data-pk]'), function (i) { var r = E.pk.rows.filter(function (x) { return String(x.g) === i.dataset.pk; })[0]; if (r) r.n = Math.max(0, Math.floor(num(i.value, 0)) || 0); }); }
     E.qs.forEach(function (q, qi) {
       var box = document.querySelector('.xm-rv[data-qi="' + qi + '"]'); if (!box) return;
       var g = function (k) { var x = box.querySelector('[data-q="' + k + '"]'); return x ? x.value : ''; };
-      q.stem = g('stem'); q.category = g('category'); q.time_sec = g('time_sec'); q.key = g('key'); q.concepts = g('concepts');
+      q.stem = g('stem'); q.category = g('category'); q.time_sec = ''; q.key = g('key'); q.concepts = g('concepts');
       q.multi = !!(box.querySelector('[data-q="multi"]') || {}).checked;
       q.options = Array.prototype.map.call(box.querySelectorAll('[data-q="opt"]'), function (i) { return i.value; });
       q.correct = Array.prototype.map.call(box.querySelectorAll('[data-q="cor"]:checked'), function (i) { return Number(i.dataset.o); });
@@ -565,7 +565,7 @@
     redraw();
   }
   async function saveExam() {
-    collect(); var E = X.ed, e = E.exam;
+    collect(); var E = X.ed, e = E.exam; e.per_question_sec = null;
     if (!String(e.title || '').trim()) throw new Error(T('اكتب عنوان الاختبار', 'Enter a title'));
     if (!(e.cohort_ids || []).length) throw new Error(T('اختر شعبة واحدة على الأقل', 'Pick at least one cohort'));
     if (e.opens_at && e.closes_at && e.closes_at <= e.opens_at) throw new Error(T('وقت الإغلاق قبل وقت الفتح', 'Close time is before open time'));
@@ -880,7 +880,9 @@
   window.addEventListener('unhandledrejection', function (e) { try { if (root()) showJsErr((e.reason && e.reason.message) || e.reason, 'promise'); } catch (x) {} });
   function lost() { var R = X.run; if (X.view !== 'run' || !R) return; if (R.free) { var pr = pageOf(R); R.qs.slice(pr[0], pr[1]).forEach(function (q) { R.ans[q.id].sig.blur++; R.dirty[q.id] = R.dirty[q.id] || 1; }); persistFree(R); } else R.sig.blur++; }
   window.addEventListener('blur', lost);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) lost(); });
+  function flushNow() { var R = X.run; if (X.view === 'run' && R && R.free) { Object.keys(R.dirty).forEach(function (k) { flush(R, Number(k)); }); } }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { lost(); flushNow(); } else flushNow(); });
+  window.addEventListener('pagehide', flushNow); window.addEventListener('online', flushNow);
 
   var cdBusy = false;
   setInterval(function () {
