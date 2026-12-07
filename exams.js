@@ -452,9 +452,10 @@
       '<label>' + h(T('وزن الاختيار', 'Choice weight')) + '<input id="xm-wc" inputmode="decimal" value="' + h(e.choice_weight == null ? 1 : e.choice_weight) + '"></label>' +
       '<label>' + h(T('وزن التبرير', 'Justification weight')) + '<input id="xm-wj" inputmode="decimal" value="' + h(e.just_weight == null ? 1 : e.just_weight) + '"></label>' +
       '<label>' + h(T('عرض النتيجة للطالب', 'Result visibility')) + '<select id="xm-fm"><option value="after_release"' + (e.feedback_mode !== 'immediate' ? ' selected' : '') + '>' + h(T('بعد أن أطلقها أنا (موصى به)', 'After I release it (recommended)')) + '</option><option value="immediate"' + (e.feedback_mode === 'immediate' ? ' selected' : '') + '>' + h(T('فور التسليم', 'Right after submitting')) + '</option></select></label></div>' +
+      shHtml(e) +
       '<label>' + h(T('الوصف (اختياري)', 'Description (optional)')) + '<textarea id="xm-desc" rows="2" style="width:100%">' + h(e.description || '') + '</textarea></label>' +
       '<div class="sub" style="margin-top:8px">' + h(T('الشعب المستهدفة', 'Target cohorts')) + '</div>' + coh +
-      shHtml(e) + pkHtml(E) + '<h3 style="margin-top:14px">' + h(T('الأسئلة الثابتة (يراها كل الطلبة)', 'Fixed questions (every student sees them)')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn" data-act="xm-preview">👁 ' + h(T('معاينة كما يراه الطالب', 'Preview as student')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
+      pkHtml(E) + '<h3 style="margin-top:14px">' + h(T('الأسئلة الثابتة (يراها كل الطلبة)', 'Fixed questions (every student sees them)')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn" data-act="xm-preview">👁 ' + h(T('معاينة كما يراه الطالب', 'Preview as student')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
   }
   function collect() {
     var E = X.ed; if (!E || (X.view !== 'edit' && X.view !== 'bgrp')) return;
@@ -474,7 +475,7 @@
     });
   }
   async function probeX() { if (X.px !== undefined) return; try { var r = await db().from('ex_questions').select('img').limit(1); if (r && r.error && /img|column|schema/i.test(r.error.message || '')) X.px = false; else if (r && !r.error) X.px = true; } catch (e) {} }
-  function shHtml(e) { if (X.px === false) return ''; return '<p class="xq-set"><label class="ck"><input type="checkbox" id="xm-shq"' + (e.shuffle_q ? ' checked' : '') + '> ' + h(T('ترتيب الأسئلة عشوائياً لكل طالب (النمط الحر)', 'Shuffle question order per student (free navigation)')) + '</label> &nbsp; <label class="ck"><input type="checkbox" id="xm-sho"' + (e.shuffle_o ? ' checked' : '') + '> ' + h(T('ترتيب الخيارات عشوائياً لكل طالب', 'Shuffle option order per student')) + '</label></p>'; }
+  function shHtml(e) { if (X.px === false) return ''; return '<div class="xq-set" style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0"><label class="ck"><input type="checkbox" id="xm-shq"' + (e.shuffle_q ? ' checked' : '') + '> ' + h(T('ترتيب الأسئلة عشوائياً لكل طالب', 'Shuffle question order per student')) + '</label><label class="ck"><input type="checkbox" id="xm-sho"' + (e.shuffle_o ? ' checked' : '') + '> ' + h(T('ترتيب الخيارات عشوائياً لكل طالب', 'Shuffle option order per student')) + '</label></div>'; }
   function imgResize(file) {
     return new Promise(function (res, rej) {
       var fr = new FileReader(); fr.onerror = function () { rej(new Error(T('تعذّر قراءة الملف', 'Cannot read file'))); };
@@ -534,8 +535,7 @@
         parts.forEach(function (p) { if (!Object.prototype.hasOwnProperty.call(LMAP, p) || map[LMAP[p]] == null) bad = true; else if (cor.indexOf(map[LMAP[p]]) < 0) cor.push(map[LMAP[p]]); });
       });
       if (!raw || bad || !cor.length) { errors.push(T('الصف ' + n + ': الإجابة الصحيحة «' + raw + '» غير مفهومة أو تشير لخيار غير موجود (استخدم الحرف مثل B أو ب، وللمتعدد: A,C)', 'Row ' + n + ': correct answer "' + raw + '" is invalid or points to a missing option (use a letter like B; multiple: A,C)')); continue; }
-      var sec = cell(row, cols.sec), secN = sec === '' ? '' : num(sec, NaN);
-      if (secN !== '' && (isNaN(secN) || secN < 10 || secN > 7200)) { errors.push(T('الصف ' + n + ': زمن السؤال من 10 إلى 7200 ثانية', 'Row ' + n + ': seconds must be 10–7200')); continue; }
+      var secN = '';
       qs.push({ id: null, stem: stem.slice(0, 4000), options: opts, correct: cor.sort(function (a, b) { return a - b; }), multi: cor.length > 1, category: cell(row, cols.cat).slice(0, 100), time_sec: secN === '' ? '' : String(Math.floor(secN)), key: cell(row, cols.key), concepts: cell(row, cols.con).split(/\n|;|؛/).map(function (l) { return l.trim(); }).filter(Boolean).join('\n') });
     }
     if (!qs.length && !errors.length) errors.push(T('لا أسئلة في الملف', 'No questions in the file'));
@@ -546,40 +546,41 @@
       var k = nk(row[0]), v = row[1] == null ? '' : String(row[1]).trim(); if (!k || v === '') return;
       if (/^(العنوان|عنوان الاختبار|title)$/.test(k)) e.title = v.slice(0, 200);
       else if (/^(الوصف|description)$/.test(k)) e.description = v.slice(0, 2000);
+      else if (/(ترتيب الاسئله|shuffle q)/.test(k)) { if (X.px !== false) e.shuffle_q = /^(نعم|yes|y|1|true)$/i.test(v); }
+      else if (/(ترتيب الخيارات|shuffle o)/.test(k)) { if (X.px !== false) e.shuffle_o = /^(نعم|yes|y|1|true)$/i.test(v); }
       else if (/(المده|duration|total)/.test(k)) { var d = num(v, NaN); if (!isNaN(d) && d >= 1 && d <= 1440) e.duration_min = Math.floor(d); }
-      else if (/(كل سؤال|per question|per-question)/.test(k)) { var p = num(v, NaN); if (!isNaN(p) && p >= 10 && p <= 7200) e.per_question_sec = Math.floor(p); }
     });
   }
-  var QH = ['السؤال', 'أ', 'ب', 'ج', 'د', 'هـ', 'و', 'الإجابة الصحيحة', 'التصنيف', 'زمن السؤال (ثانية)', 'معيار التبرير', 'المفاهيم ومرادفاتها'];
+  var QH = ['السؤال', 'أ', 'ب', 'ج', 'د', 'هـ', 'و', 'الإجابة الصحيحة', 'التصنيف', 'معيار التبرير', 'المفاهيم ومرادفاتها'];
   function xlsxBook(qrows, erows, withHelp) {
     var X_ = window.XLSX, wb = X_.utils.book_new(), w1 = X_.utils.aoa_to_sheet([QH].concat(qrows));
-    w1['!cols'] = [46, 18, 18, 18, 18, 18, 18, 16, 14, 14, 40, 50].map(function (w) { return { wch: w }; });
+    w1['!cols'] = [46, 18, 18, 18, 18, 18, 18, 16, 14, 40, 50].map(function (w) { return { wch: w }; });
     X_.utils.book_append_sheet(wb, w1, 'الأسئلة');
     X_.utils.book_append_sheet(wb, X_.utils.aoa_to_sheet(erows), 'الاختبار');
     if (withHelp) X_.utils.book_append_sheet(wb, X_.utils.aoa_to_sheet([
       ['صف واحد لكل سؤال. لا تغيّر عناوين الأعمدة.'], ['الخيارات: من 2 إلى 6 (أ إلى هـ…)، ويمكن ترك الزائد فارغاً.'],
       ['الإجابة الصحيحة: حرف الخيار (ب أو B). لأكثر من إجابة افصل بفاصلة: A,C (يصبح متعدد الإجابات بدرجة جزئية).'],
-      ['زمن السؤال والتصنيف ومعيار التبرير: اختيارية. الزمن بين 10 و7200 ثانية.'],
+      ['التصنيف ومعيار التبرير والمفاهيم: اختيارية. صور الأسئلة تُرفق من محرر الأسئلة بعد الاستيراد (زر «إرفاق صورة»).'],
       ['المفاهيم: سطر لكل مفهوم داخل الخلية (Alt+Enter) بصيغة: المفهوم = مرادف1، مرادف2 (عربي وإنجليزي). بها يصحّح النظام التبريرات تلقائياً.'],
-      ['ورقة «الاختبار» اختيارية (العنوان والوصف والمدة وزمن السؤال)، والقيمة الفارغة تُتجاهل.'], ['احذف صفّي المثالين قبل الاستخدام.']]), 'تعليمات');
+      ['ورقة «الاختبار» اختيارية (العنوان والوصف والمدة وترتيب الأسئلة والخيارات العشوائي: نعم/لا)، والقيمة الفارغة تُتجاهل.'], ['احذف صفّي المثالين قبل الاستخدام.']]), 'تعليمات');
     wb.Workbook = { Views: [{ RTL: true }] };
     return wb;
   }
   async function exportTemplate() {
     await loadXlsx();
     var wb = xlsxBook([
-      ['أي دواء يستخدم للسيطرة على النزف بعد الولادة؟', 'خافض ضغط', 'أوكسيتوسين', 'مضاد حيوي', '', '', '', 'ب', 'التوليد', 60, 'الأوكسيتوسين يسبب انقباض الرحم فيقلل النزف بعد الولادة.', 'انقباض الرحم = انقباضات الرحم، تقلص الرحم، uterine contraction\nوقف النزف = النزف بعد الولادة، postpartum bleeding، PPH'],
-      ['Select ALL correct signs of preeclampsia', 'High blood pressure', 'Proteinuria', 'Low-grade fever', 'Headache', '', '', 'A,B,D', 'Obstetrics', '', 'Hypertension with protein in urine and neurological symptoms.', 'hypertension = high blood pressure، ارتفاع الضغط\nproteinuria = بروتين في البول']
-    ], [['العنوان', 'اختبار الوحدة الأولى'], ['الوصف', 'اختياري'], ['المدة الكلية بالدقائق', 30], ['زمن كل سؤال بالثواني', 60]], true);
+      ['أي دواء يستخدم للسيطرة على النزف بعد الولادة؟', 'خافض ضغط', 'أوكسيتوسين', 'مضاد حيوي', '', '', '', 'ب', 'التوليد', 'الأوكسيتوسين يسبب انقباض الرحم فيقلل النزف بعد الولادة.', 'انقباض الرحم = انقباضات الرحم، تقلص الرحم، uterine contraction\nوقف النزف = النزف بعد الولادة، postpartum bleeding، PPH'],
+      ['Select ALL correct signs of preeclampsia', 'High blood pressure', 'Proteinuria', 'Low-grade fever', 'Headache', '', '', 'A,B,D', 'Obstetrics', 'Hypertension with protein in urine and neurological symptoms.', 'hypertension = high blood pressure، ارتفاع الضغط\nproteinuria = بروتين في البول']
+    ], [['العنوان', 'اختبار الوحدة الأولى'], ['الوصف', 'اختياري'], ['المدة الكلية بالدقائق', 30], ['ترتيب الأسئلة عشوائياً', 'نعم'], ['ترتيب الخيارات عشوائياً', 'نعم']], true);
     window.XLSX.writeFile(wb, 'Exam_Import_Template.xlsx');
   }
   async function exportQuestions() {
     collect(); var E = X.ed; if (!E || !E.qs.length) throw new Error(T('لا أسئلة للتصدير', 'No questions to export'));
     await loadXlsx();
     var big = E.qs.filter(function (q) { return q.options.length > 6; }).length; if (big) throw new Error(T('يوجد ' + big + ' سؤال فيه أكثر من 6 خيارات ولا يدعمها ملف Excel', big + ' question(s) have more than 6 options, which the Excel format does not support'));
-    var rows = E.qs.map(function (q) { var o = q.options.slice(0, 6); while (o.length < 6) o.push(''); return [q.stem].concat(o, [q.correct.map(function (i) { return LET(i); }).join(','), q.category, q.time_sec, q.key, q.concepts]); });
+    var rows = E.qs.map(function (q) { var o = q.options.slice(0, 6); while (o.length < 6) o.push(''); return [q.stem].concat(o, [q.correct.map(function (i) { return LET(i); }).join(','), q.category, q.key, q.concepts]); });
     var e = E.exam;
-    window.XLSX.writeFile(xlsxBook(rows, [['العنوان', e.title || ''], ['الوصف', e.description || ''], ['المدة الكلية بالدقائق', e.duration_min || ''], ['زمن كل سؤال بالثواني', e.per_question_sec || '']], false), 'exam-questions.xlsx');
+    window.XLSX.writeFile(xlsxBook(rows, [['العنوان', e.title || ''], ['الوصف', e.description || ''], ['المدة الكلية بالدقائق', e.duration_min || ''], ['ترتيب الأسئلة عشوائياً', e.shuffle_q ? 'نعم' : 'لا'], ['ترتيب الخيارات عشوائياً', e.shuffle_o ? 'نعم' : 'لا']], false), 'exam-questions.xlsx');
   }
   async function importFile(file) {
     if (!file || !X.ed) return;

@@ -26,6 +26,26 @@ $f$';
 end $x$;
 revoke execute on function public.ex_aq(bigint, bigint) from public, anon, authenticated;
 
+-- سحب الأسئلة عند بدء المحاولة: + ترتيب الأسئلة الثابتة عشوائياً لكل طالب إذا فُعّل (يعمل في النمطين التسلسلي والحر)
+create or replace function public.ex_bank_draw(p_attempt bigint) returns void
+language plpgsql security definer set search_path = public set row_security = off as $$
+declare a ex_attempts; p record; sq boolean;
+begin
+  select * into a from ex_attempts where id = p_attempt; if not found then return; end if;
+  if exists (select 1 from ex_attempt_qs where attempt_id = a.id) then return; end if;
+  for p in select * from ex_exam_picks where exam_id = a.exam_id loop
+    insert into ex_attempt_qs (attempt_id, question_id, rk)
+      select a.id, s.id, (row_number() over (order by random()))::integer
+        from (select id from ex_questions where exam_id = a.exam_id and grp = p.group_id order by random() limit p.n) s;
+  end loop;
+  select shuffle_q into sq from ex_exams where id = a.exam_id;
+  if coalesce(sq, false) then
+    insert into ex_attempt_qs (attempt_id, question_id, rk)
+      select a.id, q.id, (row_number() over (order by random()))::integer from ex_questions q where q.exam_id = a.exam_id and q.grp is null;
+  end if;
+end $$;
+revoke execute on function public.ex_bank_draw(bigint) from public, anon, authenticated;
+
 -- غلاف الحالة: يضيف خيارات الترتيب العشوائي
 create or replace function public.ex_state(p_attempt bigint) returns jsonb
 language plpgsql security definer set search_path = public set row_security = off as $$
@@ -92,7 +112,7 @@ begin
   with fin as (select id from ex_attempts where exam_id = p_exam and status = 'finished'),
   asg as (
     select f.id as aid, q.id as qid from fin f join ex_questions q on q.exam_id = p_exam and q.grp is null
-    union all select x.attempt_id, x.question_id from ex_attempt_qs x join fin f on f.id = x.attempt_id
+    union all select x.attempt_id, x.question_id from ex_attempt_qs x join fin f on f.id = x.attempt_id join ex_questions qq on qq.id = x.question_id and qq.grp is not null
   ),
   sc as (select s.aid, s.qid, coalesce(an.choice_score, 0) as sc, an.selected_options as sel, (an.id is not null) as ans from asg s left join ex_answers an on an.attempt_id = s.aid and an.question_id = s.qid),
   tot as (select aid, sum(sc) as t, ntile(100) over (order by sum(sc)) as pct from sc group by aid),
