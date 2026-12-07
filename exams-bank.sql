@@ -88,13 +88,16 @@ grant select, insert, update, delete on public.ex_banks, public.ex_bank_groups, 
 grant select on public.ex_exam_picks to authenticated;
 
 -- أسئلة محاولة طالب: الثابتة + ما سُحب له (تُرقَّم pos بالترتيب: الثابتة ثم المجموعات بترتيبها ثم ترتيب السحب). داخلية فقط
-create or replace function public.ex_aq(p_exam bigint, p_attempt bigint) returns setof public.ex_questions
-language sql stable security definer set search_path = public set row_security = off as $$
+do $x$ begin
+  execute 'create or replace function public.ex_aq(p_exam bigint, p_attempt bigint) returns setof public.ex_questions
+language sql stable security definer set search_path = public set row_security = off as $f$
   select q.id, q.exam_id, (row_number() over (order by (q.grp is not null), coalesce(g.pos, 0), coalesce(x.rk, q.pos), q.id))::integer,
-         q.stem, q.options, q.correct_options, q.multi_select, q.category, q.time_sec, q.grp, q.src
+         q.stem, q.options, q.correct_options, q.multi_select, q.category, q.time_sec, q.grp, q.src' ||
+         case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ex_questions' and column_name = 'img') then ', q.img' else '' end || '
     from ex_questions q left join ex_bank_groups g on g.id = q.grp left join ex_attempt_qs x on x.attempt_id = p_attempt and x.question_id = q.id
    where q.exam_id = p_exam and (q.grp is null or x.question_id is not null)
-$$;
+$f$';
+end $x$;
 revoke execute on function public.ex_aq(bigint, bigint) from public, anon, authenticated;
 
 -- السحب العشوائي لمحاولة (مرة واحدة)

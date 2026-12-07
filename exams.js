@@ -92,6 +92,9 @@
     '.xq-l{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:rgba(127,127,127,.18);font-weight:700;font-size:13px}' +
     '.xq-c{position:relative;display:inline-flex;cursor:pointer}.xq-c input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.xq-c span{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--bd,#9ca3af);color:transparent;font-weight:800;font-size:14px;transition:all .12s}.xq-c input:checked+span{background:#15803d;border-color:#15803d;color:#fff}' +
     '.xq-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:8px 0}.xq-adv{margin-top:10px;border-top:1px dashed var(--bd,#cfd4da);padding-top:8px}.xq-adv summary{cursor:pointer;font-weight:600;color:var(--accent,#0f766e)}.xq-adv .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}.xq-adv label{display:block;margin-top:8px}';
+  css3.textContent += '.xm-qimg img{max-width:100%;max-height:440px;border-radius:10px;margin:8px 0;display:block;cursor:zoom-in;border:1px solid var(--bd,#cfd4da)}.xq-img{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.xq-thumb{max-height:90px;max-width:160px;border-radius:8px;border:1px solid var(--bd,#cfd4da)}' +
+    '#xm-lvw{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99998;max-width:92vw;background:#b45309;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center}#xm-lvw button{background:rgba(255,255,255,.25);color:#fff;border:0;border-radius:6px;padding:2px 8px;cursor:pointer}' +
+    '.xia td,.xia th{vertical-align:top}.xia-b{display:flex;align-items:center;gap:6px;font-size:12px}.xia-b i{display:inline-block;height:9px;background:#9ca3af;border-radius:3px}.xia-b.ok i{background:#15803d}.xia-n{font-size:12px;color:#b45309}';
   document.head.appendChild(css3);
 
   var X = { loaded: false, list: [], view: 'list', busy: false, err: '', msg: '', run: null, res: null, ed: null, rv: null, usage: null, tick: null, cohorts: null };
@@ -118,9 +121,9 @@
     X.loaded = true;
   }
   function badge() { return student() ? (X.list || []).filter(function (e) { return e.state === 'open' || e.state === 'in_progress'; }).length : 0; }
-  function back() { stopTick(); X.view = 'list'; X.run = null; X.res = null; X.ed = null; X.rv = null; X.msg = ''; }
+  function back() { X.ia = null; stopTick(); X.view = 'list'; X.run = null; X.res = null; X.ed = null; X.rv = null; X.msg = ''; }
   function root() { return $q('#xm-root'); }
-  function redraw() { var r = root(); if (r) { r.innerHTML = html(); armTick(); } }
+  function redraw() { var r = root(); if (r) { r.innerHTML = html(); armTick(); var R = X.run; if (R && X.view === 'run') { if (!R.free && R.st && R.st.question) fetchImgs(R, [R.st.question.id]); fillImgs(R); } } }
   window.exView = function () { return '<div id="xm-root"></div>'; };
   window.exMount = function () { redraw(); if (!X.loaded && !X.busy) go(load); };
   async function go(fn) { X.busy = true; X.err = ''; try { await fn(); } catch (e) { X.err = (e && e.message) || String(e); } X.busy = false; redraw(); }
@@ -136,6 +139,7 @@
     }
     if (X.view === 'bank' || X.view === 'bgrp') return top + bankHtml();
     if (X.view === 'edit') return top + editHtml();
+    if (X.view === 'ia') return top + iaHtml();
     if (X.view === 'rev') return top + revHtml();
     return top + insList();
   }
@@ -172,16 +176,16 @@
   function runHtml() {
     if (X.run.free) return freeHtml();
     var R = X.run, st = R.st, q = st.question;
-    var opts = (q.options || []).map(function (o, i) {
-      var on = R.sel.indexOf(i) > -1;
-      return '<label class="xm-opt' + (on ? ' on' : '') + '"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="xm-o" data-ex="opt" data-i="' + i + '"' + (on ? ' checked' : '') + '><span><span class="xm-let">' + LET(i) + '.</span> ' + h(o) + '</span></label>';
+    var opts = optOrder(R, q).map(function (i, d) {
+      var o = q.options[i], on = R.sel.indexOf(i) > -1;
+      return '<label class="xm-opt' + (on ? ' on' : '') + '"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="xm-o" data-ex="opt" data-i="' + i + '"' + (on ? ' checked' : '') + '><span><span class="xm-let">' + LET(d) + '.</span> ' + h(o) + '</span></label>';
     }).join('');
     var prompt = q.multi ? T('اشرح باختصار سبب اختيارك لهذه الإجابات.', 'Briefly explain why you chose these answers.') : T('اشرح باختصار سبب اختيارك لهذه الإجابة.', 'Briefly explain why you chose this answer.');
     var nav = '<div class="xm-blk"><h4>' + h(T('تنقل الاختبار', 'Quiz navigation')) + '</h4><div class="bd"><div class="xm-nav">' + Array.apply(null, { length: st.total }).map(function (z, i) { return '<span class="xm-nb ' + (i < st.pos ? 'done' : '') + (i === st.pos ? ' cur' : '') + '" style="display:flex;align-items:center;justify-content:center;cursor:default">' + (i + 1) + '</span>'; }).join('') + '</div>' +
       '<div class="xm-leg"><span class="xm-nb done">&nbsp;</span> ' + h(T('تم الإرسال', 'Submitted')) + ' &nbsp; <span class="xm-nb cur">&nbsp;</span> ' + h(T('الحالي', 'Current')) + '</div><p class="sub" style="margin:8px 0 0">' + h(T('اختبار تسلسلي: لا رجوع للأسئلة السابقة بعد الإرسال.', 'Sequential exam: you cannot go back after submitting.')) + '</p></div></div>';
     return '<div class="xm-tbar"><span class="tt">' + h(R.exam.title) + '</span>' + timerHtml(R, true) + '</div><div class="xm-shell"><div class="xm-main">' +
       '<div class="xm-que"><div class="xm-info"><div class="xm-qn">' + h(T('السؤال', 'Question')) + '<b>' + (st.pos + 1) + '</b></div><div class="xm-stt">' + h(T('من ', 'of ')) + st.total + '</div></div>' +
-      '<div class="xm-content"><div class="xm-qtext">' + h(q.stem) + '</div><div class="xm-prompt">' + h(q.multi ? T('اختر كل الإجابات الصحيحة:', 'Select all correct answers:') : T('اختر إجابة واحدة:', 'Select one:')) + '</div>' + opts +
+      '<div class="xm-content"><div class="xm-qtext">' + h(q.stem) + '</div>' + imgBox(R, q) + '<div class="xm-prompt">' + h(q.multi ? T('اختر كل الإجابات الصحيحة:', 'Select all correct answers:') : T('اختر إجابة واحدة:', 'Select one:')) + '</div>' + opts +
       (noJ() ? '' : '<div class="xm-jbox"><b>' + h(prompt) + '</b><textarea id="xm-txt" class="xm-just" maxlength="600" data-ex="txt" placeholder="' + h(T('اكتب تبريرك بكلماتك (5 إلى 600 حرف)', 'Write your reasoning in your own words (5–600 characters)')) + '">' + h(R.text) + '</textarea>' +
       '<div class="sub" style="display:flex;justify-content:space-between"><span>' + h(T('يُقيَّم تبريرك بشكل منفصل عن اختيارك. اللصق غير مسموح.', 'Your justification is graded separately. Pasting is disabled.')) + '</span><span id="xm-cnt">' + R.text.length + ' / 600</span></div></div>') + '</div></div>' +
       '<div class="xm-pager"><span></span><button class="btn pri" data-act="xm-submit"' + (X.busy ? ' disabled' : '') + '>' + h(st.pos + 1 >= st.total ? T('إرسال وإنهاء', 'Submit & finish') : T('إرسال والتالي', 'Submit & next')) + ' ' + (st.pos + 1 >= st.total ? '' : '←') + '</button></div>' +
@@ -238,10 +242,27 @@
   function newFree(st, exam) {
     var R = { free: true, exam: exam, st: st, qs: st.questions || [], ans: {}, dirty: {}, sv: {}, page: 0, view: 'q', ps: Math.max(1, Math.min(50, st.page_size || 1)), sent: false,
       cEnd: exam && exam.closes_at ? Date.parse(exam.closes_at) : null, tEnd: st.total_left_s == null ? null : Date.now() + st.total_left_s * 1000 };
+    if (st.shuffle_q && R.qs.length > 1) { var pm = shuf(R.qs.length, (Number(st.attempt_id) || 1) * 31 + 7); R.qs = pm.map(function (i) { return R.qs[i]; }); }
+    setTimeout(function () { fetchImgs(R, R.qs.map(function (q) { return q.id; })); }, 50);
     R.qs.forEach(function (q) { var d = (st.drafts || {})[q.id]; R.ans[q.id] = { sel: d && d.sel ? d.sel.slice() : [], text: d && d.text ? String(d.text) : '', flag: !!(d && d.flag), sig: { paste: 0, blur: 0, typed_ms: 0, keys: 0 }, t0: 0, t1: 0, v: 0 }; });
     try { var loc = JSON.parse(localStorage.getItem(lkey(R)) || 'null'); if (loc) Object.keys(loc).forEach(function (k) { var o = loc[k]; if (R.ans[k] && o && Array.isArray(o.sel)) { R.ans[k].sel = o.sel.filter(function (i) { return i >= 0; }); R.ans[k].text = String(o.text || '').slice(0, 600); R.ans[k].flag = !!o.flag; if (o.sig) R.ans[k].sig = { paste: o.sig.paste | 0, blur: o.sig.blur | 0, typed_ms: o.sig.typed_ms | 0, keys: o.sig.keys | 0 }; R.ans[k].t0 = o.t0 || 0; R.ans[k].t1 = o.t1 || 0; R.dirty[k] = 1; } }); } catch (e) {}
     setTimeout(function () { Object.keys(R.dirty).forEach(function (k) { flush(R, Number(k)); }); }, 300);
     return R;
+  }
+  /* ترتيب عشوائي ثابت لكل محاولة (يُحسب من رقم المحاولة فلا يتغيّر عند إعادة التحميل) */
+  function prng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function shuf(n, seed) { var a = [], i, j, t, r = prng(seed); for (i = 0; i < n; i++) a.push(i); for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function optOrder(R, q) {
+    var n = (q.options || []).length, st = R.st || {}, id = Number(q.id) || 0; if (!st.shuffle_o) return Array.apply(null, { length: n }).map(function (z, i) { return i; });
+    R.op = R.op || {}; if (!R.op[id] || R.op[id].length !== n) R.op[id] = shuf(n, (Number(st.attempt_id) || 1) * 7919 + id * 104729); return R.op[id];
+  }
+  /* صور الأسئلة: تُجلب من الخادم بالخلفية وتُحقن في أماكنها */
+  function imgBox(R, q) { var d = R.img && R.img[q.id]; return '<div class="xm-qimg" data-qimg="' + q.id + '">' + (d && /^data:image\//.test(d) ? '<img src="' + h(d) + '" alt="">' : '') + '</div>'; }
+  function fillImgs(R) { document.querySelectorAll('.xm-qimg[data-qimg]').forEach(function (el) { var d = R.img && R.img[el.dataset.qimg]; if (d && /^data:image\//.test(d) && !el.firstChild) { var im = document.createElement('img'); im.src = d; im.alt = ''; el.appendChild(im); } }); }
+  function fetchImgs(R, ids) {
+    if (!R || !R.st || !R.st.attempt_id || R.imgOff) return; R.img = R.img || {}; R.imgReq = R.imgReq || {};
+    var need = ids.filter(function (id) { return !R.imgReq[id]; }); need.forEach(function (id) { R.imgReq[id] = 1; });
+    for (var i = 0; i < need.length; i += 50) (function (part) { rpc('ex_q_images', { p_attempt: R.st.attempt_id, p_ids: part }).then(function (m) { Object.keys(m || {}).forEach(function (k) { R.img[k] = m[k]; }); fillImgs(R); }).catch(function () { R.imgOff = true; }); })(need.slice(i, i + 50));
   }
   function noJ() { var R = X.run; return !!(R && R.st && R.st.use_just === false); }
   function qState(R, q) { var a = R.ans[q.id] || {}, s = (a.sel || []).length, t = (a.text || '').trim().length; if (noJ()) return s ? 'ok' : ''; return s && t >= 5 ? 'ok' : (s || t) ? 'part' : ''; }
@@ -286,10 +307,10 @@
     var pg = document.getElementById('xm-prog'); if (pg) pg.textContent = T('المكتمل: ', 'Complete: ') + R.qs.filter(function (q) { return qState(R, q) === 'ok'; }).length + ' / ' + R.qs.length;
   }
   function freeQ(R, q, i) {
-    var a = R.ans[q.id], st = sttText(R, q), opts = (q.options || []).map(function (o, k) { var on = a.sel.indexOf(k) > -1; return '<label class="xm-opt' + (on ? ' on' : '') + '"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="xm-o-' + q.id + '" data-ex="fopt" data-q="' + q.id + '" data-i="' + k + '"' + (on ? ' checked' : '') + '><span><span class="xm-let">' + LET(k) + '.</span> ' + h(o) + '</span></label>'; }).join('');
+    var a = R.ans[q.id], st = sttText(R, q), opts = optOrder(R, q).map(function (k, d) { var o = q.options[k], on = a.sel.indexOf(k) > -1; return '<label class="xm-opt' + (on ? ' on' : '') + '"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="xm-o-' + q.id + '" data-ex="fopt" data-q="' + q.id + '" data-i="' + k + '"' + (on ? ' checked' : '') + '><span><span class="xm-let">' + LET(d) + '.</span> ' + h(o) + '</span></label>'; }).join('');
     return '<div class="xm-que xm-fq" id="xm-q-' + q.id + '"><div class="xm-info"><div class="xm-qn">' + h(T('السؤال', 'Question')) + '<b>' + (i + 1) + '</b></div><div class="xm-stt ' + st[1] + '" id="xm-stt-' + q.id + '">' + h(st[0]) + '</div>' +
       '<button class="btn sm' + (a.flag ? ' pri' : '') + '" data-act="xm-flag" data-q="' + q.id + '">🚩 ' + h(a.flag ? T('إلغاء التعليم', 'Unflag') : T('علّم السؤال', 'Flag question')) + '</button></div>' +
-      '<div class="xm-content"><div class="xm-qtext">' + h(q.stem) + '</div><div class="xm-prompt">' + h(q.multi ? T('اختر كل الإجابات الصحيحة:', 'Select all correct answers:') : T('اختر إجابة واحدة:', 'Select one:')) + '</div>' + opts +
+      '<div class="xm-content"><div class="xm-qtext">' + h(q.stem) + '</div>' + imgBox(R, q) + '<div class="xm-prompt">' + h(q.multi ? T('اختر كل الإجابات الصحيحة:', 'Select all correct answers:') : T('اختر إجابة واحدة:', 'Select one:')) + '</div>' + opts +
       (noJ() ? '' : '<div class="xm-jbox"><b>' + h(q.multi ? T('اشرح باختصار سبب اختيارك لهذه الإجابات.', 'Briefly explain why you chose these answers.') : T('اشرح باختصار سبب اختيارك لهذه الإجابة.', 'Briefly explain why you chose this answer.')) + '</b><textarea class="xm-just" maxlength="600" data-ex="ftxt" data-q="' + q.id + '" placeholder="' + h(T('اكتب تبريرك بكلماتك (5 إلى 600 حرف)', 'Write your reasoning in your own words (5–600 characters)')) + '">' + h(a.text) + '</textarea><div class="sub" style="text-align:end"><span id="xm-cnt-' + q.id + '">' + a.text.length + ' / 600</span></div></div>') + '</div></div>';
   }
   function freeHtml() {
@@ -350,7 +371,7 @@
       var nq = e.ex_questions && e.ex_questions[0] ? e.ex_questions[0].count : 0, cc = X.cnt && X.cnt[e.id]; if (cc) nq = Number(cc.fixed) + Number(cc.drawn);
       return '<div class="row" style="align-items:flex-start"><div class="main"><div class="t">' + h(e.title) + ' ' + (e.published ? '<span class="pill ok">' + h(T('منشور', 'Published')) + '</span>' : '<span class="pill">' + h(T('مسودة', 'Draft')) + '</span>') + (e.released ? ' <span class="pill ok">' + h(T('النتائج مُطلقة', 'Results released')) + '</span>' : '') + '</div>' +
         '<div class="sub">' + nq + ' ' + h(T('سؤال', 'questions')) + (cc && Number(cc.drawn) ? ' (' + cc.fixed + h(T(' ثابت + ', ' fixed + ')) + cc.drawn + h(T(' عشوائي من البنك لكل طالب', ' random from bank per student')) + ')' : '') + ' · ' + h(T('الشعب: ', 'Cohorts: ')) + h(cohNames(e.cohort_ids)) + audHtml(e) + '</div>' + warnHtml(e, nq) + '</div>' +
-        '<div class="act" style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm" data-act="xm-edit" data-id="' + e.id + '">' + h(T('تحرير', 'Edit')) + '</button><button class="btn sm pri" data-act="xm-rev" data-id="' + e.id + '">' + h(T('المراجعة والنتائج', 'Review & results')) + '</button>' +
+        '<div class="act" style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm" data-act="xm-edit" data-id="' + e.id + '">' + h(T('تحرير', 'Edit')) + '</button><button class="btn sm" data-act="xm-dup" data-id="' + e.id + '">' + h(T('نسخ', 'Duplicate')) + '</button><button class="btn sm pri" data-act="xm-rev" data-id="' + e.id + '">' + h(T('المراجعة والنتائج', 'Review & results')) + '</button>' +
         '<button class="btn sm" data-act="xm-pub" data-id="' + e.id + '">' + h(e.published ? T('إلغاء النشر', 'Unpublish') : T('نشر', 'Publish')) + '</button>' + (e.released ? '<button class="btn sm" data-act="xm-rel" data-m="off" data-id="' + e.id + '">' + h(T('إخفاء النتائج', 'Hide results')) + '</button><span class="pill">' + h(e.release_mode === 'choice' ? T('منشورة: الاختيار فقط', 'Released: choices only') : T('منشورة: مع التبرير', 'Released: with justification')) + '</span><button class="btn sm" data-act="xm-rel" data-m="' + (e.release_mode === 'choice' ? 'full' : 'choice') + '" data-id="' + e.id + '">' + h(e.release_mode === 'choice' ? T('تحويل: مع التبرير', 'Switch: with justification') : T('تحويل: الاختيار فقط', 'Switch: choices only')) + '</button>' : '<button class="btn sm" data-act="xm-rel" data-m="full" data-id="' + e.id + '">' + h(T('إطلاق النتائج (مع التبرير)', 'Release (with justification)')) + '</button><button class="btn sm" data-act="xm-rel" data-m="choice" data-id="' + e.id + '">' + h(T('إطلاق الدرجات بدون التبرير', 'Release choices only')) + '</button>') + '' +
         '<button class="btn sm bad" data-act="xm-del" data-id="' + e.id + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد الحذف النهائي', 'Click to confirm')) + '">' + h(T('حذف', 'Delete')) + '</button></div></div>';
     }).join('');
@@ -400,12 +421,13 @@
       return { k: k.slice(0, 120), syn: syn.slice(0, 30).map(function (x) { return x.slice(0, 120); }) };
     }).filter(function (c) { return c.k; }).slice(0, 20);
   }
-  function blankQ() { return { id: null, stem: '', options: ['', '', '', ''], correct: [], multi: false, category: '', time_sec: '', key: '', concepts: '' }; }
+  function blankQ() { return { id: null, stem: '', options: ['', '', '', ''], correct: [], multi: false, category: '', time_sec: '', key: '', concepts: '', img: '' }; }
   function qCardHtml(q, qi) {
     var adv = !!(String(q.category || '').trim() || String(q.time_sec || '').trim() || String(q.key || '').trim() || String(q.concepts || '').trim()), nc = (q.correct || []).length;
     return '<div class="xm-rv xq" data-qi="' + qi + '"><div class="xq-h"><span class="xq-n">' + (qi + 1) + '</span><b>' + h(T('سؤال', 'Question')) + '</b><span class="xq-sp"></span>' +
       '<button class="btn sm bad" data-act="xm-qdel" data-i="' + qi + '" data-confirm="1" data-confirm-text="' + h(T('اضغط لتأكيد حذف السؤال', 'Click to confirm')) + '" title="' + h(T('حذف السؤال', 'Delete question')) + '">🗑 ' + h(T('حذف', 'Delete')) + '</button></div>' +
       '<textarea data-q="stem" rows="2" class="xq-stem" placeholder="' + h(T('اكتب نص السؤال هنا…', 'Type the question here…')) + '">' + h(q.stem) + '</textarea>' +
+      '<div class="xq-img">' + (q.img ? '<img class="xq-thumb" src="' + h(q.img) + '" alt=""><button class="btn sm bad" data-act="xm-imgdel" data-i="' + qi + '">✕ ' + h(T('إزالة الصورة', 'Remove image')) + '</button>' : '') + '<label class="btn sm" style="cursor:pointer">🖼 ' + h(q.img ? T('تغيير الصورة', 'Change image') : T('إرفاق صورة (اختياري)', 'Attach image (optional)')) + '<input type="file" hidden accept="image/*" data-xm="qimg" data-i="' + qi + '"></label></div>' +
       '<div class="xq-lbl">' + h(T('الخيارات', 'Options')) + ' <span class="sub">— ' + h(T('ضع علامة ✓ على الإجابة الصحيحة', 'tick ✓ the correct answer')) + '</span></div>' +
       '<div class="xq-os">' + q.options.map(function (o, oi) { return '<div class="xq-o"><label class="xq-c" title="' + h(T('إجابة صحيحة', 'Correct')) + '"><input type="checkbox" data-q="cor" data-o="' + oi + '"' + (q.correct.indexOf(oi) > -1 ? ' checked' : '') + '><span>✓</span></label><span class="xq-l">' + LET(oi) + '</span><input data-q="opt" data-o="' + oi + '" value="' + h(o) + '" placeholder="' + h(T('الخيار ', 'Option ')) + LET(oi) + '">' + (q.options.length > 2 ? '<button class="btn sm" data-act="xm-odel" data-i="' + qi + '" data-o="' + oi + '" title="' + h(T('حذف الخيار', 'Remove option')) + '">✕</button>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="xq-row">' + (q.options.length < 10 ? '<button class="btn sm" data-act="xm-oadd" data-i="' + qi + '">＋ ' + h(T('خيار', 'Option')) + '</button>' : '') +
@@ -432,14 +454,14 @@
       '<label>' + h(T('عرض النتيجة للطالب', 'Result visibility')) + '<select id="xm-fm"><option value="after_release"' + (e.feedback_mode !== 'immediate' ? ' selected' : '') + '>' + h(T('بعد أن أطلقها أنا (موصى به)', 'After I release it (recommended)')) + '</option><option value="immediate"' + (e.feedback_mode === 'immediate' ? ' selected' : '') + '>' + h(T('فور التسليم', 'Right after submitting')) + '</option></select></label></div>' +
       '<label>' + h(T('الوصف (اختياري)', 'Description (optional)')) + '<textarea id="xm-desc" rows="2" style="width:100%">' + h(e.description || '') + '</textarea></label>' +
       '<div class="sub" style="margin-top:8px">' + h(T('الشعب المستهدفة', 'Target cohorts')) + '</div>' + coh +
-      pkHtml(E) + '<h3 style="margin-top:14px">' + h(T('الأسئلة الثابتة (يراها كل الطلبة)', 'Fixed questions (every student sees them)')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
+      shHtml(e) + pkHtml(E) + '<h3 style="margin-top:14px">' + h(T('الأسئلة الثابتة (يراها كل الطلبة)', 'Fixed questions (every student sees them)')) + '</h3><p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد الأسئلة دفعة واحدة من Excel / CSV', 'Import all questions from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير أسئلة هذا الاختبار', 'Export this exam\'s questions')) + '</button><br>' + h(T('صف لكل سؤال. تُضاف الأسئلة إلى المحرّر للمراجعة قبل الحفظ.', 'One row per question. Questions are added to the editor for review before saving.')) + '</p>' + qs + '<div class="tabs"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn" data-act="xm-preview">👁 ' + h(T('معاينة كما يراه الطالب', 'Preview as student')) + '</button><button class="btn pri" data-act="xm-save"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ الاختبار', 'Save exam')) + '</button></div></div>';
   }
   function collect() {
     var E = X.ed; if (!E || (X.view !== 'edit' && X.view !== 'bgrp')) return;
     var e = E.exam, v = function (id) { var x = $q('#' + id); return x ? x.value : ''; };
     e.title = v('xm-title'); e.description = v('xm-desc'); e.feedback_mode = v('xm-fm') || 'after_release';
     e.opens_at = v('xm-open') ? new Date(v('xm-open')).toISOString() : null; e.closes_at = v('xm-close') ? new Date(v('xm-close')).toISOString() : null;
-    e.duration_min = num(v('xm-dur'), null); if ($q('#xm-pq')) e.per_question_sec = num(v('xm-pq'), null); if ($q('#xm-nav')) e.nav_mode = v('xm-nav') || 'seq'; if ($q('#xm-ps')) e.page_size = num(v('xm-ps'), 1); if (e.nav_mode === 'free') e.per_question_sec = null; e.choice_weight = num(v('xm-wc'), 1); e.just_weight = num(v('xm-wj'), 1); if ($q('#xm-uj')) { e.use_just = v('xm-uj') !== '0'; if (!e.use_just) e.just_weight = 0; }
+    e.duration_min = num(v('xm-dur'), null); if ($q('#xm-shq')) e.shuffle_q = $q('#xm-shq').checked; if ($q('#xm-sho')) e.shuffle_o = $q('#xm-sho').checked; if ($q('#xm-pq')) e.per_question_sec = num(v('xm-pq'), null); if ($q('#xm-nav')) e.nav_mode = v('xm-nav') || 'seq'; if ($q('#xm-ps')) e.page_size = num(v('xm-ps'), 1); if (e.nav_mode === 'free') e.per_question_sec = null; e.choice_weight = num(v('xm-wc'), 1); e.just_weight = num(v('xm-wj'), 1); if ($q('#xm-uj')) { e.use_just = v('xm-uj') !== '0'; if (!e.use_just) e.just_weight = 0; }
     e.cohort_ids = Array.prototype.map.call(document.querySelectorAll('[data-ex="coh"]:checked'), function (c) { return Number(c.value); });
     if (E.pk) { Array.prototype.forEach.call(document.querySelectorAll('[data-pk]'), function (i) { var r = E.pk.rows.filter(function (x) { return String(x.g) === i.dataset.pk; })[0]; if (r) r.n = Math.max(0, Math.floor(num(i.value, 0)) || 0); }); }
     E.qs.forEach(function (q, qi) {
@@ -451,12 +473,28 @@
       q.correct = Array.prototype.map.call(box.querySelectorAll('[data-q="cor"]:checked'), function (i) { return Number(i.dataset.o); });
     });
   }
+  async function probeX() { if (X.px !== undefined) return; try { var r = await db().from('ex_questions').select('img').limit(1); if (r && r.error && /img|column|schema/i.test(r.error.message || '')) X.px = false; else if (r && !r.error) X.px = true; } catch (e) {} }
+  function shHtml(e) { if (X.px === false) return ''; return '<p class="xq-set"><label class="ck"><input type="checkbox" id="xm-shq"' + (e.shuffle_q ? ' checked' : '') + '> ' + h(T('ترتيب الأسئلة عشوائياً لكل طالب (النمط الحر)', 'Shuffle question order per student (free navigation)')) + '</label> &nbsp; <label class="ck"><input type="checkbox" id="xm-sho"' + (e.shuffle_o ? ' checked' : '') + '> ' + h(T('ترتيب الخيارات عشوائياً لكل طالب', 'Shuffle option order per student')) + '</label></p>'; }
+  function imgResize(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader(); fr.onerror = function () { rej(new Error(T('تعذّر قراءة الملف', 'Cannot read file'))); };
+      fr.onload = function () { var im = new Image(); im.onerror = function () { rej(new Error(T('الملف ليس صورة صالحة', 'Not a valid image'))); };
+        im.onload = function () { var sc = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); var q = 0.82, d; do { d = c.toDataURL('image/jpeg', q); q -= 0.1; } while (d.length > 350000 && q > 0.3); if (d.length > 550000) rej(new Error(T('الصورة كبيرة جداً', 'Image too large'))); else res(d); };
+        im.src = fr.result; };
+      fr.readAsDataURL(file);
+    });
+  }
+  async function qImg(i, f) {
+    if (!f) return; if (X.px === false) { X.err = T('شغّل ملف exams-extras.sql في Supabase أولاً لاستخدام الصور.', 'Run exams-extras.sql in Supabase first to use images.'); redraw(); return; }
+    try { var d = await imgResize(f); collect(); if (X.ed && X.ed.qs[i]) X.ed.qs[i].img = d; X.err = ''; } catch (e) { X.err = (e && e.message) || String(e); } redraw();
+  }
   async function openEditor(id) {
+    await probeX();
     var E = { exam: { cohort_ids: [], choice_weight: 1, just_weight: 1, feedback_mode: 'after_release' }, qs: [] };
     if (id) {
       var r = await db().from('ex_exams').select('*').eq('id', id).single(); if (r.error) throw new Error(r.error.message); E.exam = r.data; E.hadNav = 'nav_mode' in r.data; E.hadUJ = 'use_just' in r.data;
       var q = await db().from('ex_questions').select('*, justification_rubrics(*)').eq('exam_id', id).is('grp', null).order('pos').order('id'); E.hasGrp = !q.error; if (q.error && /grp/.test(q.error.message)) q = await db().from('ex_questions').select('*, justification_rubrics(*)').eq('exam_id', id).order('pos').order('id'); if (q.error) throw new Error(q.error.message);
-      E.qs = (q.data || []).map(function (x) { var rb = x.justification_rubrics; rb = Array.isArray(rb) ? rb[0] : rb; rb = rb || {}; return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: x.category || '', time_sec: x.time_sec || '', key: rb.key_reasoning || '', concepts: conceptsToText(rb.concepts, rb.required_concepts) }; });
+      E.qs = (q.data || []).map(function (x) { var rb = x.justification_rubrics; rb = Array.isArray(rb) ? rb[0] : rb; rb = rb || {}; return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: x.category || '', time_sec: x.time_sec || '', img: x.img || '', key: rb.key_reasoning || '', concepts: conceptsToText(rb.concepts, rb.required_concepts) }; });
     } else E.qs = [blankQ()];
     await pkInit(E);
     X.ed = E; X.view = 'edit'; X.msg = '';
@@ -564,6 +602,43 @@
     } catch (e) { X.err = (e && e.message) || String(e); }
     redraw();
   }
+
+  /* ───────── معاينة المحاضر: كيف تظهر الأسئلة عند الطالب (محلية بلا أي اتصال أو حفظ) ───────── */
+  function preview() {
+    collect(); var E = X.ed, e = E.exam || {}, qs = [], pvImg = {};
+    E.qs.forEach(function (q) { var o = (q.options || []).map(function (x) { return String(x || '').trim(); }).filter(Boolean); if (String(q.stem || '').trim() && o.length >= 2) qs.push({ id: qs.length + 1, stem: q.stem, options: o, multi: !!q.multi || (q.correct || []).length > 1 }); if (q.img) pvImg[qs.length] = q.img; });
+    if (!qs.length) { X.err = T('أضف سؤالاً واحداً على الأقل (نص وخياران) للمعاينة', 'Add at least one question (text + two options) to preview'); redraw(); return; }
+    var useJ = e.use_just !== false, ps = e.nav_mode === 'free' ? Math.max(1, Math.min(50, Number(e.page_size) || 1)) : 1, pg = 0, wide = true, ans = {}, flag = {};
+    var fakeR = { free: true, ans: {}, qs: qs, img: pvImg, st: { use_just: useJ } }; qs.forEach(function (q) { fakeR.ans[q.id] = { sel: [], text: '', flag: false }; });
+    var ov = document.createElement('div'); ov.id = 'xm-pv'; ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:var(--bg,#f4f6f8);overflow:auto;padding:12px';
+    document.body.appendChild(ov);
+    function np() { return Math.ceil(qs.length / ps); }
+    function draw() {
+      var keep = X.run; X.run = fakeR; var body = '';
+      try {
+        qs.forEach(function (q) { var a = ans[q.id] || { sel: [], text: '' }; fakeR.ans[q.id] = { sel: a.sel, text: a.text, flag: !!flag[q.id] }; });
+        body = qs.slice(pg * ps, (pg + 1) * ps).map(function (q, k) { return freeQ(fakeR, q, pg * ps + k).replace(/data-ex="fopt"/g, 'data-pv="opt"').replace(/data-act="xm-flag"/g, 'data-pv="flag"').replace(/data-ex="ftxt"/g, 'data-pv="txt"'); }).join('');
+      } finally { X.run = keep; }
+      var nav = qs.map(function (q, i) { var a = ans[q.id]; var ok = a && a.sel.length && (!useJ || (a.text || '').trim().length >= 5); return '<button class="xm-nb ' + (ok ? 'ok' : a && (a.sel.length || a.text) ? 'part' : '') + (i >= pg * ps && i < (pg + 1) * ps ? ' cur' : '') + (flag[q.id] ? ' fl' : '') + '" data-pv="go" data-i="' + i + '">' + (i + 1) + '</button>'; }).join('');
+      ov.innerHTML = '<div style="max-width:' + (wide ? '1100px' : '390px') + ';margin:0 auto"><div class="xm-tbar" style="position:static"><span class="tt">👁 ' + h(T('معاينة كما يراه الطالب', 'Student preview')) + ' — ' + h(e.title || T('اختبار', 'Exam')) + '</span><span class="sub">' + h(T('عرض تجريبي: لا يُحفظ شيء', 'Demo: nothing is saved')) + '</span><button class="btn sm" data-pv="w">' + (wide ? '📱 ' + h(T('عرض الجوال', 'Phone')) : '🖥 ' + h(T('عرض الحاسوب', 'Desktop'))) + '</button><button class="btn sm bad" data-pv="x">✕ ' + h(T('إغلاق', 'Close')) + '</button></div>' +
+        '<div class="xm-shell"><div class="xm-main">' + body + '<div class="xm-pager"><button class="btn" data-pv="prev"' + (pg <= 0 ? ' disabled' : '') + '>→ ' + h(T('السابق', 'Previous')) + '</button><span class="sub">' + (pg + 1) + ' / ' + np() + '</span><button class="btn pri" data-pv="next"' + (pg >= np() - 1 ? ' disabled' : '') + '>' + h(T('التالي', 'Next')) + ' ←</button></div></div>' +
+        '<aside class="xm-side"><div class="xm-blk"><h4>' + h(T('تنقل الاختبار', 'Quiz navigation')) + '</h4><div class="bd"><div class="xm-nav">' + nav + '</div></div></div></aside></div></div>';
+    }
+    ov.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-pv]'); if (!t) return; var k = t.dataset.pv;
+      if (k === 'x') { ov.remove(); return; } if (k === 'w') { wide = !wide; draw(); return; }
+      if (k === 'prev') pg = Math.max(0, pg - 1); else if (k === 'next') pg = Math.min(np() - 1, pg + 1); else if (k === 'go') pg = Math.floor(Number(t.dataset.i) / ps);
+      else if (k === 'flag') { var id = Number(t.dataset.q); flag[id] = !flag[id]; } else return;
+      draw(); ov.scrollTop = 0;
+    });
+    ov.addEventListener('change', function (ev) {
+      var t = ev.target; if (t.dataset.pv !== 'opt') return; var id = Number(t.dataset.q), i = Number(t.dataset.i), q = qs[id - 1], a = ans[id] = ans[id] || { sel: [], text: '' };
+      if (q.multi) { var p = a.sel.indexOf(i); if (p > -1) a.sel.splice(p, 1); else a.sel.push(i); } else a.sel = [i];
+      var y = ov.scrollTop; draw(); ov.scrollTop = y;
+    });
+    ov.addEventListener('input', function (ev) { var t = ev.target; if (t.dataset.pv !== 'txt') return; var id = Number(t.dataset.q); (ans[id] = ans[id] || { sel: [], text: '' }).text = t.value; });
+    draw();
+  }
   async function saveExam() {
     collect(); var E = X.ed, e = E.exam; e.per_question_sec = null;
     if (!String(e.title || '').trim()) throw new Error(T('اكتب عنوان الاختبار', 'Enter a title'));
@@ -582,12 +657,13 @@
     if (e.nav_mode === 'free' && (!(e.page_size >= 1 && e.page_size <= 50) || Math.floor(e.page_size) !== e.page_size)) throw new Error(T('عدد الأسئلة في الشاشة من 1 إلى 50', 'Questions per screen must be 1–50'));
     var body = { title: e.title.trim(), description: (e.description || '').trim() || null, cohort_ids: e.cohort_ids, opens_at: e.opens_at, closes_at: e.closes_at, duration_min: e.duration_min, per_question_sec: e.per_question_sec, choice_weight: e.choice_weight, just_weight: e.just_weight, feedback_mode: e.feedback_mode };
     if (e.use_just === false || E.hadUJ) body.use_just = e.use_just !== false;
+    if (X.px) { body.shuffle_q = !!e.shuffle_q; body.shuffle_o = !!e.shuffle_o; }
     if (e.nav_mode === 'free' || E.hadNav) { body.nav_mode = e.nav_mode === 'free' ? 'free' : 'seq'; body.page_size = e.nav_mode === 'free' ? e.page_size : 1; }
     var r = e.id ? await db().from('ex_exams').update(body).eq('id', e.id).select('id').single() : await db().from('ex_exams').insert(body).select('id').single();
     if (r.error) throw new Error(r.error.message); e.id = r.data.id;
     var keep = [];
     for (var i = 0; i < E.qs.length; i++) {
-      var q = E.qs[i], row = { exam_id: e.id, pos: i + 1, stem: q.stem.trim(), options: q.options.map(function (o) { return o.trim(); }), correct_options: q.correct.slice().sort(function (a, b) { return a - b; }), multi_select: !!q.multi, category: q.category.trim() || null, time_sec: num(q.time_sec, null) };
+      var q = E.qs[i], row = { exam_id: e.id, pos: i + 1, stem: q.stem.trim(), options: q.options.map(function (o) { return o.trim(); }), correct_options: q.correct.slice().sort(function (a, b) { return a - b; }), multi_select: !!q.multi, category: q.category.trim() || null, time_sec: num(q.time_sec, null) }; if (X.px) row.img = q.img || null;
       var w = q.id ? await db().from('ex_questions').update(row).eq('id', q.id).select('id').single() : await db().from('ex_questions').insert(row).select('id').single();
       if (w.error) throw new Error(w.error.message); q.id = w.data.id; keep.push(q.id);
       var rb = await db().from('justification_rubrics').upsert({ question_id: q.id, key_reasoning: q.key.trim(), required_concepts: parseConcepts(q.concepts).map(function (c) { return c.k; }), concepts: parseConcepts(q.concepts) });
@@ -605,12 +681,14 @@
     var V = X.rv, e = V.exam;
     var qopts = '<option value="">' + h(T('كل الأسئلة', 'All questions')) + '</option>' + V.qlist.map(function (q) { return '<option value="' + q.id + '"' + (String(V.fq) === String(q.id) ? ' selected' : '') + '>' + q.pos + '. ' + h(q.stem.slice(0, 40)) + '</option>'; }).join('');
     var st = '<option value="">' + h(T('كل الحالات', 'All statuses')) + '</option>' + [['needs_review', T('تحتاج مراجعة', 'Needs review')], ['pending', T('بانتظار التصحيح', 'Pending')], ['graded', T('مُصحَّح', 'Graded')]].map(function (s) { return '<option value="' + s[0] + '"' + (V.fs === s[0] ? ' selected' : '') + '>' + h(s[1]) + '</option>'; }).join('');
-    var tbl = (V.table || []).map(function (r) { return '<tr><td>' + h(r.student) + '</td><td dir="ltr">' + h(r.student_no || '') + '</td><td>' + r.choice + '</td><td>' + r.just + '</td><td><b>' + r2(r.choice + r.just) + '</b> / ' + r.max + '</td><td>' + (r.review ? '<span class="xm-flag">' + r.review + '</span>' : '✓') + '</td></tr>'; }).join('');
+    var tbl = (V.table || []).map(function (r) { return '<tr><td>' + h(r.student) + '</td><td dir="ltr">' + h(r.student_no || '') + '</td><td>' + r.choice + '</td><td>' + r.just + '</td><td><b>' + r2(r.choice + r.just) + '</b> / ' + r.max + '</td><td>' + (r.review ? '<span class="xm-flag">' + r.review + '</span>' : '✓') + '</td><td>' + (r.leaves ? '<span' + (r.leaves >= 3 ? ' class="xm-flag"' : '') + '>' + (r.leaves >= 3 ? '⚠ ' : '') + r.leaves + ' (' + (r.leave_s || 0) + h(T(' ث', 's')) + ')</span>' : '—') + '</td></tr>'; }).join('');
+    var susp = (V.table || []).filter(function (r) { return (r.leaves || 0) >= 3; }).length;
     var items = (V.rows || []).map(itemHtml).join('');
     return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="xm-back">' + h(T('رجوع', 'Back')) + '</button><b>' + h(e.title) + '</b></div>' +
       (V.prog ? '<p class="pill">' + h(V.prog) + '</p>' : '') +
-      '<div class="tabs" style="margin:8px 0"><button class="btn sm" data-act="xm-regrade">' + h(T('إعادة تصحيح غير المصحَّح', 'Re-grade pending')) + '</button><button class="btn sm" data-act="xm-bulk" data-confirm="1" data-confirm-text="' + h(T('اضغط لاعتماد كل المصحَّح بلا ملاحظات', 'Click to approve all clean graded')) + '">' + h(T('اعتماد المصحَّح بلا ملاحظات', 'Approve all clean')) + '</button><button class="btn sm" data-act="xm-xl">⬇ Excel</button><button class="btn sm" data-act="xm-csv">⬇ CSV</button></div>' +
-      '<h3>' + h(T('درجات الطلبة', 'Student scores')) + '</h3><div style="overflow-x:auto"><table class="tbl" style="width:100%"><thead><tr><th>' + h(T('الطالب', 'Student')) + '</th><th>' + h(T('الرقم', 'No.')) + '</th><th>' + h(T('الاختيار', 'Choice')) + '</th><th>' + h(T('التبرير', 'Justif.')) + '</th><th>' + h(T('المجموع', 'Total')) + '</th><th>' + h(T('للمراجعة', 'To review')) + '</th></tr></thead><tbody>' + (tbl || '<tr><td colspan="6">' + h(T('لا محاولات بعد', 'No attempts yet')) + '</td></tr>') + '</tbody></table></div>' +
+      '<div class="tabs" style="margin:8px 0"><button class="btn sm" data-act="xm-regrade">' + h(T('إعادة تصحيح غير المصحَّح', 'Re-grade pending')) + '</button><button class="btn sm" data-act="xm-bulk" data-confirm="1" data-confirm-text="' + h(T('اضغط لاعتماد كل المصحَّح بلا ملاحظات', 'Click to approve all clean graded')) + '">' + h(T('اعتماد المصحَّح بلا ملاحظات', 'Approve all clean')) + '</button><button class="btn sm" data-act="xm-xl">⬇ Excel</button><button class="btn sm" data-act="xm-csv">⬇ CSV</button><button class="btn sm pri" data-act="xm-ia">📊 ' + h(T('تحليل جودة الأسئلة', 'Question analysis')) + '</button></div>' +
+      (susp ? '<p class="pill bad">⚠ ' + h(T(susp + ' طالباً غادر صفحة الاختبار 3 مرات أو أكثر (مشتبه به). راجع عمود «خروج من الصفحة».', susp + ' student(s) left the exam page 3+ times (suspicious).')) + '</p>' : '') +
+      '<h3>' + h(T('درجات الطلبة', 'Student scores')) + '</h3><div style="overflow-x:auto"><table class="tbl" style="width:100%"><thead><tr><th>' + h(T('الطالب', 'Student')) + '</th><th>' + h(T('الرقم', 'No.')) + '</th><th>' + h(T('الاختيار', 'Choice')) + '</th><th>' + h(T('التبرير', 'Justif.')) + '</th><th>' + h(T('المجموع', 'Total')) + '</th><th>' + h(T('للمراجعة', 'To review')) + '</th><th>' + h(T('خروج من الصفحة', 'Left page')) + '</th></tr></thead><tbody>' + (tbl || '<tr><td colspan="7">' + h(T('لا محاولات بعد', 'No attempts yet')) + '</td></tr>') + '</tbody></table></div>' +
       '<h3 style="margin-top:14px">' + h(T('مراجعة التبريرات', 'Justification review')) + '</h3><div class="form"><label>' + h(T('الحالة', 'Status')) + '<select id="rv-st" data-ex="rvf">' + st + '</select></label><label>' + h(T('السؤال', 'Question')) + '<select id="rv-q" data-ex="rvf">' + qopts + '</select></label>' +
       '<label>' + h(T('طالب (اسم أو رقم)', 'Student (name/no.)')) + '<input id="rv-s" value="' + h(V.fst || '') + '"></label><div style="align-self:end"><button class="btn" data-act="xm-rvgo">' + h(T('بحث', 'Search')) + '</button></div></div>' +
       '<p class="sub">' + (V.rows || []).length + ' ' + h(T('تبرير', 'items')) + '</p>' + items + '</div>';
@@ -654,7 +732,33 @@
     V.prog = T('اكتملت إعادة التصحيح: نجح ' + done + (bad ? '، وتعذّر ' + bad + ' (قد يكون السقف الشهري أو إعدادات الدالة)' : ''), 'Done: ' + done + ' ok' + (bad ? ', ' + bad + ' failed' : ''));
     await loadReview();
   }
-  function exportRows() { return (X.rv.table || []).map(function (r) { return { 'الطالب': r.student, 'الرقم الجامعي': r.student_no || '', 'الحالة': r.status, 'أُجيب': r.answered, 'درجة الاختيار': r.choice, 'درجة التبرير': r.just, 'المجموع': r2(r.choice + r.just), 'العظمى': r.max, 'للمراجعة': r.review }; }); }
+  function iaNotes(r) {
+    var n = [], ans = r.answered || 0, zero = [];
+    if (r.p != null && r.p < 0.3) n.push(T('صعب جداً: راجع صحة مفتاح الإجابة أو وضوح الصياغة', 'Very hard: check the key / wording'));
+    if (r.p != null && r.p > 0.9) n.push(T('سهل جداً: قليل التمييز بين الطلبة', 'Very easy'));
+    if (r.disc != null && r.disc < 0) n.push(T('تمييز سالب: الطلبة الأقوى أخطؤوا فيه أكثر، راجع مفتاح الإجابة', 'Negative discrimination: check the key'));
+    else if (r.disc != null && r.disc < 0.2) n.push(T('تمييز ضعيف', 'Weak discrimination'));
+    (r.options || []).forEach(function (o, j) { if ((r.correct || []).indexOf(j) < 0 && ans >= 10 && !(r.dist || [])[j]) zero.push(LET(j)); });
+    if (zero.length) n.push(T('خيار مشتّت لم يختره أحد: ' + zero.join('، '), 'Distractor never chosen: ' + zero.join(', ')));
+    return n;
+  }
+  function iaHtml() {
+    var A = X.ia || { rows: [], finished: 0 };
+    var rows = (A.rows || []).map(function (r, i) {
+      var tot = r.answered || 0, bars = (r.options || []).map(function (o, j) { var c = (r.dist || [])[j] || 0, pc = tot ? Math.round(c * 100 / tot) : 0; return '<div class="xia-b' + ((r.correct || []).indexOf(j) > -1 ? ' ok' : '') + '"><b>' + LET(j) + '</b><i style="width:' + Math.max(2, pc * 0.9) + 'px"></i> ' + c + ' (' + pc + '%)</div>'; }).join('');
+      var notes = iaNotes(r), pc = r.p == null ? null : Math.round(r.p * 100);
+      return '<tr><td>' + (i + 1) + '</td><td>' + (r.grp ? '<span class="sub">' + h(r.grp) + '</span><br>' : '') + h(String(r.stem).slice(0, 110)) + '</td><td>' + tot + ' / ' + r.n + '</td><td><b style="color:' + (pc != null && (pc < 30 || pc > 90) ? '#b45309' : 'inherit') + '">' + (pc == null ? '—' : pc + '%') + '</b></td><td>' + (r.disc == null ? '—' : r.disc) + '</td><td>' + bars + '</td><td>' + notes.map(function (x) { return '<div class="xia-n">⚠ ' + h(x) + '</div>'; }).join('') + '</td></tr>';
+    }).join('');
+    return '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="xm-iaback">' + h(T('رجوع للنتائج', 'Back to results')) + '</button><b>' + h(T('تحليل جودة الأسئلة', 'Question analysis')) + ' — ' + h((X.rv && X.rv.exam && X.rv.exam.title) || '') + '</b><button class="btn sm" data-act="xm-iaxl">⬇ Excel</button></div>' +
+      '<p class="sub">' + h(T('يعتمد على المحاولات المسلَّمة (' + A.finished + '). «الصعوبة» = نسبة الإجابة الصحيحة (الأقل = أصعب). «التمييز» = الفرق بين أعلى 27٪ وأدنى 27٪ من الطلبة (يظهر عند 8 محاولات فأكثر؛ المرغوب 0.3 فأكثر). الأخضر = الإجابة الصحيحة.', 'Based on submitted attempts (' + A.finished + ').')) + '</p>' +
+      '<div style="overflow-x:auto"><table class="tbl xia" style="width:100%"><thead><tr><th>#</th><th>' + h(T('السؤال', 'Question')) + '</th><th>' + h(T('أجاب/معروض', 'Answered/shown')) + '</th><th>' + h(T('الصعوبة (% صحيح)', 'Correct %')) + '</th><th>' + h(T('التمييز', 'Discrim.')) + '</th><th>' + h(T('توزيع الخيارات', 'Option distribution')) + '</th><th>' + h(T('ملاحظات', 'Notes')) + '</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7">' + h(T('لا محاولات مسلَّمة بعد', 'No submitted attempts yet')) + '</td></tr>') + '</tbody></table></div></div>';
+  }
+  async function iaXlsx() {
+    var A = X.ia; if (!A || !(A.rows || []).length) return; await loadXlsx();
+    var rows = A.rows.map(function (r, i) { var o = { '#': i + 1, 'المجموعة': r.grp || '', 'السؤال': r.stem, 'عدد من أجاب': r.answered, 'المعروض': r.n, 'نسبة الصحيح %': r.p == null ? '' : Math.round(r.p * 100), 'التمييز': r.disc == null ? '' : r.disc, 'الإجابة الصحيحة': (r.correct || []).map(function (i2) { return LET(i2); }).join(',') }; (r.options || []).forEach(function (x, j) { o['اختيار ' + LET(j)] = (r.dist || [])[j] || 0; }); o['ملاحظات'] = iaNotes(r).join(' | '); return o; });
+    var ws = window.XLSX.utils.json_to_sheet(rows), wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, ws, 'Analysis'); window.XLSX.writeFile(wb, 'analysis-' + X.rv.exam.id + '.xlsx');
+  }
+  function exportRows() { return (X.rv.table || []).map(function (r) { return { 'الطالب': r.student, 'الرقم الجامعي': r.student_no || '', 'الحالة': r.status, 'أُجيب': r.answered, 'درجة الاختيار': r.choice, 'درجة التبرير': r.just, 'المجموع': r2(r.choice + r.just), 'العظمى': r.max, 'للمراجعة': r.review, 'مرات الخروج من الصفحة': r.leaves || 0, 'ثواني الخروج': r.leave_s || 0 }; }); }
   function saveBlob(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
   function exportCsv() {
     var rows = exportRows(); if (!rows.length) return; var k = Object.keys(rows[0]);
@@ -675,8 +779,8 @@
   async function bkBanks() { var B = X.bk; B.banks = bkErr(await db().from('ex_banks').select('*, ex_bank_groups(count)').order('created_at', { ascending: false })) || []; }
   async function bkGroups() { var B = X.bk; B.groups = bkErr(await db().from('ex_bank_groups').select('*, ex_bank_qs(count)').eq('bank_id', B.bankId).order('pos').order('id')) || []; }
   async function bkQs() {
-    var B = X.bk, d = bkErr(await db().from('ex_bank_qs').select('*').eq('group_id', B.gid).order('pos').order('id')) || [];
-    X.ed = { exam: {}, qs: d.map(function (x) { return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: '', time_sec: x.time_sec || '', key: x.key_reasoning || '', concepts: conceptsToText(x.concepts, x.required_concepts) }; }) };
+    await probeX(); var B = X.bk, d = bkErr(await db().from('ex_bank_qs').select('*').eq('group_id', B.gid).order('pos').order('id')) || [];
+    X.ed = { exam: {}, qs: d.map(function (x) { return { id: x.id, stem: x.stem, options: x.options, correct: x.correct_options, multi: x.multi_select, category: '', time_sec: x.time_sec || '', img: x.img || '', key: x.key_reasoning || '', concepts: conceptsToText(x.concepts, x.required_concepts) }; }) };
     if (!X.ed.qs.length) X.ed.qs = [blankQ()];
   }
   function bankHtml() {
@@ -698,7 +802,7 @@
     var E = X.ed;
     return '<div class="card xm-ed">' + head + '<p class="sub">' + h(T('أسئلة هذه المجموعة. يمكنك إضافتها يدوياً أو استيرادها دفعة واحدة من Excel/CSV (نفس قالب الاختبارات).', 'Questions of this group. Add manually or import from Excel/CSV (same template as exams).')) + '</p>' +
       '<p class="sub"><label class="btn sm" style="cursor:pointer">⬆ ' + h(T('استيراد من Excel / CSV', 'Import from Excel / CSV')) + '<input type="file" hidden accept=".xlsx,.xls,.csv" data-xm="qimport"></label> <button class="btn sm" data-act="xm-tpl">⬇ ' + h(T('القالب', 'Template')) + '</button> <button class="btn sm" data-act="xm-qexp">⬇ ' + h(T('تصدير', 'Export')) + '</button></p>' +
-      E.qs.map(qCardHtml).join('') + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn pri" data-act="xb-qsave"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ أسئلة المجموعة', 'Save group questions')) + '</button></div></div>';
+      E.qs.map(qCardHtml).join('') + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-act="xm-qadd">+ ' + h(T('سؤال', 'Question')) + '</button><button class="btn" data-act="xm-preview">👁 ' + h(T('معاينة كما يراه الطالب', 'Preview as student')) + '</button><button class="btn pri" data-act="xb-qsave"' + (X.busy ? ' disabled' : '') + '>' + h(T('حفظ أسئلة المجموعة', 'Save group questions')) + '</button></div></div>';
   }
   async function bkSaveGroup() {
     collect(); var E = X.ed, B = X.bk;
@@ -711,7 +815,7 @@
     });
     var keep = [];
     for (var i = 0; i < E.qs.length; i++) {
-      var q = E.qs[i], cs = parseConcepts(q.concepts), row = { group_id: B.gid, pos: i + 1, stem: q.stem.trim(), options: q.options.map(function (o) { return o.trim(); }), correct_options: q.correct.slice().sort(function (a, b) { return a - b; }), multi_select: !!q.multi, time_sec: num(q.time_sec, null), key_reasoning: q.key.trim(), concepts: cs, required_concepts: cs.map(function (c) { return c.k; }) };
+      var q = E.qs[i], cs = parseConcepts(q.concepts), row = { group_id: B.gid, pos: i + 1, stem: q.stem.trim(), options: q.options.map(function (o) { return o.trim(); }), correct_options: q.correct.slice().sort(function (a, b) { return a - b; }), multi_select: !!q.multi, time_sec: num(q.time_sec, null), key_reasoning: q.key.trim(), concepts: cs, required_concepts: cs.map(function (c) { return c.k; }) }; if (X.px) row.img = q.img || null;
       var w = q.id ? await db().from('ex_bank_qs').update(row).eq('id', q.id).select('id').single() : await db().from('ex_bank_qs').insert(row).select('id').single();
       bkErr(w); q.id = w.data.id; keep.push(q.id);
     }
@@ -785,6 +889,12 @@
     'xm-res': function (el) { go(async function () { X.res = await rpc('ex_my_results', { p_exam: Number(el.dataset.id) }); X.view = 'res'; }); },
     'xm-new': function () { go(function () { return openEditor(null); }); },
     'xm-edit': function (el) { go(function () { return openEditor(Number(el.dataset.id)); }); },
+    'xm-preview': function () { preview(); },
+    'xm-imgdel': function (el) { collect(); if (X.ed && X.ed.qs[Number(el.dataset.i)]) X.ed.qs[Number(el.dataset.i)].img = ''; redraw(); },
+    'xm-dup': function (el) { go(async function () { await openEditor(Number(el.dataset.id)); var E = X.ed, e = E.exam; e.id = null; e.title = (e.title || '') + T(' (نسخة)', ' (copy)'); e.opens_at = null; e.closes_at = null; e.published = false; e.released = false; e.locked = false; E.qs.forEach(function (q) { q.id = null; }); if (E.pk) E.pk.orig = '[]'; X.msg = T('نسخة جاهزة للتعديل: لم يُنشأ شيء بعد، عدّل ما يلزم (الشعب والمواعيد) ثم اضغط حفظ.', 'Copy ready: nothing is created yet. Adjust cohorts/dates, then press Save.'); }); },
+    'xm-ia': function () { go(async function () { try { X.ia = await rpc('ex_item_analysis', { p_exam: X.rv.exam.id }); } catch (e) { throw new Error(/function|exist|schema/i.test((e && e.message) || '') ? T('شغّل ملف exams-extras.sql في Supabase أولاً.', 'Run exams-extras.sql in Supabase first.') : e); } X.view = 'ia'; }); },
+    'xm-iaback': function () { X.view = 'rev'; redraw(); },
+    'xm-iaxl': function () { go(iaXlsx); },
     'xm-qadd': function () { collect(); X.ed.qs.push(blankQ()); redraw(); },
     'xm-qdel': function (el) { collect(); X.ed.qs.splice(Number(el.dataset.i), 1); redraw(); },
     'xm-oadd': function (el) { collect(); X.ed.qs[Number(el.dataset.i)].options.push(''); redraw(); },
@@ -849,7 +959,7 @@
       document.querySelectorAll('.xm-opt').forEach(function (l) { var c = l.querySelector('input'); l.classList.toggle('on', !!(c && c.checked)); });
     }
   });
-  document.addEventListener('change', function (e) { var t = e.target; if (t && t.dataset && t.dataset.xm === 'qimport') { var f = t.files && t.files[0]; t.value = ''; importFile(f); } });
+  document.addEventListener('change', function (e) { var t = e.target; if (t && t.dataset && t.dataset.xm === 'qimport') { var f = t.files && t.files[0]; t.value = ''; importFile(f); } else if (t && t.dataset && t.dataset.xm === 'qimg') { var f2 = t.files && t.files[0], ii = Number(t.dataset.i); t.value = ''; qImg(ii, f2); } });
   document.addEventListener('input', function (e) {
     var t0 = e.target;
     if (t0 && t0.dataset && t0.dataset.ex === 'ftxt' && X.run && X.run.free) {
@@ -879,9 +989,21 @@
   window.addEventListener('error', function (e) { try { if (root()) showJsErr(e.message, (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')); } catch (x) {} });
   window.addEventListener('unhandledrejection', function (e) { try { if (root()) showJsErr((e.reason && e.reason.message) || e.reason, 'promise'); } catch (x) {} });
   function lost() { var R = X.run; if (X.view !== 'run' || !R) return; if (R.free) { var pr = pageOf(R); R.qs.slice(pr[0], pr[1]).forEach(function (q) { R.ans[q.id].sig.blur++; R.dirty[q.id] = R.dirty[q.id] || 1; }); persistFree(R); } else R.sig.blur++; }
-  window.addEventListener('blur', lost);
   function flushNow() { var R = X.run; if (X.view === 'run' && R && R.free) { Object.keys(R.dirty).forEach(function (k) { flush(R, Number(k)); }); } }
-  document.addEventListener('visibilitychange', function () { if (document.hidden) { lost(); flushNow(); } else flushNow(); });
+  /* رصد الخروج من صفحة الاختبار: تنبيه للطالب (بلا قفل) وتسجيل عند المدرس */
+  var LV = { out: 0 };
+  function leaveStart() { var R = X.run; if (X.view !== 'run' || !R || R.sent || LV.out) return; LV.out = Date.now(); }
+  function leaveEnd() {
+    if (!LV.out) return; var s = (Date.now() - LV.out) / 1000; LV.out = 0; var R = X.run; if (X.view !== 'run' || !R || R.sent || s <= 3) return;
+    R.lv = (R.lv || 0) + 1; var sec = Math.round(s), old = document.getElementById('xm-lvw'); if (old) old.remove();
+    var b = document.createElement('div'); b.id = 'xm-lvw'; b.innerHTML = '<span>⚠ ' + h(T('تنبيه: غادرتَ صفحة الاختبار (' + sec + ' ث). تُسجَّل مرات الخروج ويطّلع عليها المدرس، فالرجاء البقاء في الصفحة حتى تنتهي.', 'Warning: you left the exam page (' + sec + 's). Leaving is recorded and visible to your instructor — please stay on this page.')) + '</span><button type="button">✕</button>';
+    b.querySelector('button').onclick = function () { b.remove(); }; document.body.appendChild(b); setTimeout(function () { if (b.parentNode) b.remove(); }, 15000);
+    if (R.st && R.st.attempt_id) rpc('ex_leave', { p_attempt: R.st.attempt_id, p_n: 1, p_s: sec }).catch(function () {});
+  }
+  window.addEventListener('blur', function () { lost(); leaveStart(); });
+  window.addEventListener('focus', leaveEnd);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { lost(); leaveStart(); flushNow(); } else { leaveEnd(); flushNow(); } });
+  document.addEventListener('click', function (e) { var im = e.target; if (!(im && im.tagName === 'IMG' && im.closest && im.closest('.xm-qimg'))) return; var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:10px'; var z = document.createElement('img'); z.src = im.src; z.style.cssText = 'max-width:100%;max-height:100%;border-radius:8px;background:#fff'; o.appendChild(z); o.onclick = function () { o.remove(); }; document.body.appendChild(o); });
   window.addEventListener('pagehide', flushNow); window.addEventListener('online', flushNow);
 
   var cdBusy = false;
