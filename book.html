@@ -27,7 +27,10 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}button.bad{col
 <header><h1>📚 حجز المحاضرات</h1></header>
 <main id="app"><div class="card">جارٍ التحميل…</div></main>
 <script src="config.js"></script>
+<script src="supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
+<script>window.supabase||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.45.4/supabase.min.js"><\/script>')</script>
 <script>
 'use strict';
 var C = window.PLANNER_CONFIG, sb = null;
