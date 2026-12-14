@@ -100,7 +100,7 @@
   var X = { loaded: false, list: [], view: 'list', busy: false, err: '', msg: '', run: null, res: null, ed: null, rv: null, usage: null, tick: null, cohorts: null };
 
   function role() { return api().role(); }
-  function instr() { var a = api(); return role() === 'professor' || (role() === 'admin' && a.CAN('ex')); }
+  function instr() { var a = api(); return role() === 'professor' || a.CAN('ex'); }
   function student() { return role() === 'student'; }
   function visible() { return student() || instr(); }
 

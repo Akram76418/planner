@@ -12,7 +12,7 @@
   function myId() { return ((P() && P().user()) || {}).id; }
   function role() { return (window.CTX || {}).role; }
   function canRec() { return role() !== 'student'; }
-  function canCreate() { return role() === 'professor' || (role() === 'admin' && !!window.CAN && window.CAN('wb')); }
+  function canCreate() { return role() === 'professor' || !!(window.CAN && window.CAN('wb')); }
   async function rpc(n, a) { var r = await sb().rpc(n, a || {}); if (r.error) throw new Error(r.error.message); return r.data; }
   function fsize(b) { b = Number(b) || 0; return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function fdt(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleString(ar() ? 'ar' : 'en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return iso; } }

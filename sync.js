@@ -93,10 +93,12 @@
     return id.toLowerCase() + '@planner.local';
   }
   /* ---------- role context: what this account may see ---------- */
+  var UPERMS_OK = ['book', 'ex', 'wb', 'rs', 'iv']; window.UPERMS = null;
   window.CTX = null; window.COMM_ONLY = false; window.HAS_COMM = false; window.PERMS = null;
   /* صلاحيات المسؤول: PERMS=null تعني مسؤولاً رئيسياً (كل شيء)؛ وإلا كائن مفاتيحه الصلاحيات الممنوحة. 'main' للرئيسي فقط. */
   window.CAN = function (k) {
-    if (!window.CTX || window.CTX.role !== 'admin') return false;
+    if (!window.CTX) return false;
+    if (window.CTX.role !== 'admin') return !!(window.UPERMS && UPERMS_OK.indexOf(k) > -1 && window.UPERMS[k]);   // صلاحيات ممنوحة لحساب عادي دون ترقية
     if (!window.PERMS) return true;
     return k !== 'main' && !!window.PERMS[k];
   };
@@ -107,7 +109,11 @@
     window.COMM_ONLY = !!role && role !== 'admin' && !c.planner;
   }
   async function loadPerms() {
-    var pk = 'planner_perms_' + (user && user.id); window.PERMS = null;
+    var pk = 'planner_perms_' + (user && user.id); window.PERMS = null; window.UPERMS = null;
+    if (window.CTX && (window.CTX.role === 'staff' || window.CTX.role === 'professor')) {
+      try { var u = await sb.rpc('comm_my_perms'); if (!u.error) { window.UPERMS = (u.data && u.data.user) ? (u.data.perms || {}) : null; try { localStorage.setItem(pk + '_u', JSON.stringify(window.UPERMS)); } catch (e) {} } else { try { window.UPERMS = JSON.parse(localStorage.getItem(pk + '_u') || 'null'); } catch (e) {} } } catch (e) { try { window.UPERMS = JSON.parse(localStorage.getItem(pk + '_u') || 'null'); } catch (e2) {} }
+      return;
+    }
     if (!window.CTX || window.CTX.role !== 'admin') return;
     try {
       var r = await sb.rpc('comm_my_perms');

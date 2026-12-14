@@ -129,7 +129,7 @@
         ST.cohorts = await rpc('comm_list_cohorts'); ST.admin.cm = {};
         await Promise.all(ST.cohorts.map(async function (c) { try { ST.admin.cm[c.id] = (await rpc('comm_list_students', { p_cohort: c.id, p_search: '' })) || []; } catch (e) { ST.admin.cm[c.id] = []; } }));
       }
-      if (ST.admin.sub === 'admins') { ST.admin.admins = await rpc('comm_list_admins'); ST.admin.staff = await rpc('comm_list_staff'); }
+      if (ST.admin.sub === 'admins') { ST.admin.admins = await rpc('comm_list_admins'); ST.admin.staff = await rpc('comm_list_staff'); try { ST.admin.uperms = await rpc('comm_list_user_perms'); } catch (e) { ST.admin.uperms = null; } }
     }
   }
 
@@ -284,6 +284,19 @@
       '<label class="ck" style="grid-column:1/-1"><input id="sa-same" type="checkbox"> ' + h(T('السماح بإنشائه حتى لو وُجد اسم مشابه', 'Allow even if a similar name exists')) + '</label></div>' +
       '<button class="btn pri" data-act="cm-addstaff">' + h(T('إضافة', 'Add')) + '</button></details></div>';
   }
+  var UP_LIST = [['book', 'حجز المحاضرات (حجوزاته فقط)', 'Lecture booking (own only)'], ['ex', 'إنشاء الاختبارات وتصحيحها (اختباراته فقط)', 'Create & grade exams (own only)'], ['wb', 'إنشاء الويبنارات (ما أنشأه فقط)', 'Create webinars (own only)'], ['rs', 'إنشاء مجموعات أبحاث (مجموعاته فقط)', 'Create research groups (own only)'], ['iv', 'إدارة جلسات المقابلات (جلساته فقط)', 'Manage interview sessions (own only)']];
+  function upPane() {
+    var A = ST.admin, L = A.uperms, q = normQ(A.upq || '');
+    if (!L) return '<div class="card"><h2>' + h(T('صلاحيات الحسابات', 'Account permissions')) + '</h2><div class="empty">' + h(T('شغّل ملف user-perms.sql في Supabase أولاً', 'Run user-perms.sql in Supabase first')) + '</div></div>';
+    var rows = L.filter(function (x) { return !q || normQ(x.full_name).indexOf(q) > -1; }).map(function (x) {
+      var dr = (A.upDraft && A.upDraft[x.id]) || x.perms || {}, n = UP_LIST.filter(function (p) { return dr[p[0]]; }).length;
+      return '<details class="card" style="margin:6px 0"' + (A.upOpen === x.id ? ' open' : '') + '><summary><b>' + h(x.full_name) + '</b> <span class="sub">' + h((ROLE[x.role] || [x.role, x.role])[ar() ? 0 : 1]) + '</span>' + (n ? ' <span class="pill ok">' + n + '</span>' : '') + '</summary><div class="form" style="margin-top:6px">' +
+        UP_LIST.map(function (p) { return '<label class="ck"><input type="checkbox" data-cm="uperm" data-id="' + h(x.id) + '" data-k="' + p[0] + '"' + (dr[p[0]] ? ' checked' : '') + '> ' + h(T(p[1], p[2])) + '</label>'; }).join('') +
+        '</div><button class="btn sm pri" style="margin-top:8px" data-act="cm-up-save" data-id="' + h(x.id) + '">' + h(T('حفظ', 'Save')) + '</button></details>';
+    }).join('') || '<div class="empty">—</div>';
+    return '<div class="card"><h2>' + h(T('صلاحيات الحسابات', 'Account permissions')) + '</h2><p class="sub">' + h(T('كل حساب يملك افتراضياً ما يلزم دوره فقط. ضع علامة أمام أي إضافة تريد منحها لشخص دون ترقيته إلى مسؤول؛ ويبقى يرى ما أنشأه هو فقط.', 'Each account has only what its role needs. Tick extras to grant them without promoting to admin; they still see only what they created.')) + '</p>' +
+      '<label>' + h(T('بحث بالاسم', 'Search by name')) + '<input id="up-q" data-cm="upq" value="' + h(A.upq || '') + '"></label><div class="list">' + rows + '</div></div>';
+  }
   function adminsPane() {
     var A = ST.admin, list = A.admins || [], cand = (A.staff || []).filter(function (x) { return x.role !== 'admin'; });
     var rows = list.map(function (a) {
@@ -293,7 +306,7 @@
         PERM_LIST.map(function (x) { return '<label class="ck"><input type="checkbox" data-cm="admperm" data-id="' + h(a.id) + '" data-k="' + x[0] + '"' + (dr[x[0]] ? ' checked' : '') + '> ' + h(T(x[1], x[2])) + '</label>'; }).join('') +
         '</div><div class="tabs" style="margin-top:8px"><button class="btn sm pri" data-act="cm-adm-save" data-id="' + h(a.id) + '">' + h(T('حفظ الصلاحيات', 'Save permissions')) + '</button> <button class="btn sm bad" data-act="cm-adm-rm" data-id="' + h(a.id) + '" data-confirm="1" data-confirm-text="اضغط لتأكيد الإزالة">' + h(T('إلغاء المسؤولية', 'Remove admin')) + '</button></div></div>';
     }).join('') || '<div class="empty">—</div>';
-    return '<div class="card"><h2>' + h(T('المسؤولون', 'Admins')) + '</h2><p class="sub">' + h(T('رقّ موظفاً أو عضو هيئة تدريس إلى مسؤول فرعي، ثم حدّد ما يُسمح له به. الدفتر المالي وهذه الشاشة للمسؤول الرئيسي وحده.', 'Promote a staff or faculty member to sub-admin and choose what they may do. The ledger and this screen stay main-admin only.')) + '</p>' +
+    return upPane() + '<div class="card"><h2>' + h(T('المسؤولون', 'Admins')) + '</h2><p class="sub">' + h(T('رقّ موظفاً أو عضو هيئة تدريس إلى مسؤول فرعي، ثم حدّد ما يُسمح له به. الدفتر المالي وهذه الشاشة للمسؤول الرئيسي وحده.', 'Promote a staff or faculty member to sub-admin and choose what they may do. The ledger and this screen stay main-admin only.')) + '</p>' +
       '<div class="tabs"><select id="adm-new" data-cm="admnew"><option value="">' + h(T('اختر موظفاً…', 'Choose a staff member…')) + '</option>' + cand.map(function (x) { return '<option value="' + h(x.id) + '"' + (A.admNew === x.id ? ' selected' : '') + '>' + h(x.full_name) + '</option>'; }).join('') + '</select> <button class="btn sm pri" data-act="cm-adm-add">' + h(T('ترقية إلى مسؤول فرعي', 'Promote to sub-admin')) + '</button></div>' +
       '<div class="list">' + rows + '</div></div>';
   }
@@ -439,6 +452,7 @@
         ST.admin.staff = await rpc('comm_list_staff');
       });
     },
+    'cm-up-save': function (el) { var id = el.dataset.id, a = (ST.admin.uperms || []).filter(function (x) { return x.id === id; })[0] || {}, pr = (ST.admin.upDraft || {})[id] || a.perms || {}; guard(async function () { await rpc('comm_set_user_perms', { p_user: id, p_perms: pr }); ST.admin.uperms = await rpc('comm_list_user_perms'); if (ST.admin.upDraft) delete ST.admin.upDraft[id]; ST.admin.upOpen = id; toast_(T('حُفظت الصلاحيات', 'Saved')); }); },
     'cm-adm-add': function () { var id = ST.admin.admNew; if (!id) return; guard(async function () { await rpc('comm_set_admin', { p_user: id, p_on: true, p_perms: {} }); ST.admin.admNew = ''; ST.admin.admins = await rpc('comm_list_admins'); ST.admin.staff = await rpc('comm_list_staff'); toast_(T('تمت الترقية. حدّد الصلاحيات ثم احفظ.', 'Promoted. Pick permissions and save.')); }); },
     'cm-adm-save': function (el) { var id = el.dataset.id, a = (ST.admin.admins || []).filter(function (x) { return x.id === id; })[0] || {}, pr = (ST.admin.permDraft || {})[id] || a.perms || {}; guard(async function () { await rpc('comm_set_admin', { p_user: id, p_on: true, p_perms: pr }); ST.admin.admins = await rpc('comm_list_admins'); if (ST.admin.permDraft) delete ST.admin.permDraft[id]; toast_(T('تم حفظ الصلاحيات', 'Saved')); }); },
     'cm-adm-rm': function (el) { var id = el.dataset.id; guard(async function () { await rpc('comm_set_admin', { p_user: id, p_on: false }); ST.admin.admins = await rpc('comm_list_admins'); ST.admin.staff = await rpc('comm_list_staff'); toast_(T('أُلغيت المسؤولية', 'Removed')); }); },
@@ -654,6 +668,8 @@
     else if (k === 'stsel') { ST.admin.sel[e.target.dataset.id] = e.target.checked; draw(); }
     else if (k === 'stselall') { (ST.admin.staff || []).forEach(function (x) { ST.admin.sel[x.id] = e.target.checked; }); draw(); }
     else if (k === 'admperm') { var did = e.target.dataset.id, cur = ((ST.admin.permDraft = ST.admin.permDraft || {})[did] = ST.admin.permDraft[did] || Object.assign({}, ((ST.admin.admins || []).filter(function (x) { return x.id === did; })[0] || {}).perms)); cur[e.target.dataset.k] = e.target.checked; }
+    else if (k === 'uperm') { var uid = e.target.dataset.id, uc = ((ST.admin.upDraft = ST.admin.upDraft || {})[uid] = ST.admin.upDraft[uid] || Object.assign({}, ((ST.admin.uperms || []).filter(function (x) { return x.id === uid; })[0] || {}).perms)); uc[e.target.dataset.k] = e.target.checked; }
+    else if (k === 'upq') { ST.admin.upq = e.target.value; draw(); }
     else if (k === 'admnew') { ST.admin.admNew = e.target.value; }
     else if (k === 'stq') { ST.admin.stq = e.target.value; draw(); }
     else if (k === 'stfq') { ST.admin.fq = e.target.value; var qv = e.target.value.trim(); if (qv.length < 2) { ST.admin.found = null; draw(); } else guard(async function () { ST.admin.found = await rpc('comm_find_account', { p_q: qv }); }); }

@@ -13,7 +13,7 @@
   function $q(s) { return document.querySelector(s); }
   function myId() { return ((P() && P().user()) || {}).id; }
   function role() { return (window.CTX || {}).role; }
-  function canCreate() { return role() === 'professor' || (role() === 'admin' && !!window.CAN && window.CAN('rs')); }
+  function canCreate() { return role() === 'professor' || !!(window.CAN && window.CAN('rs')); }
   async function rpc(n, a) { var r = await sb().rpc(n, a || {}); if (r.error) throw new Error(r.error.message); return r.data; }
   function fext(n) { var m = /\.([A-Za-z0-9]{2,5})$/.exec(n || ''); return m ? m[1].toLowerCase() : ''; }
   function isImg(n) { return ['png', 'jpg', 'jpeg', 'gif', 'webp'].indexOf(fext(n)) > -1; }
