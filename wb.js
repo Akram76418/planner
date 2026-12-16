@@ -286,8 +286,8 @@
       o.sum += dur; var a = cJ >= 0 ? Date.parse(r[cJ]) : NaN, b = cL >= 0 ? Date.parse(r[cL]) : NaN; if (isFinite(a) && isFinite(b) && b >= a) o.iv.push([a, b]); else o.bad = true;
     });
     return Object.keys(by).map(function (k) { var o = by[k], m = o.sum;
-      if (!o.bad && o.iv.length) { o.iv.sort(function (x, y) { return x[0] - y[0]; }); var tot = 0, cs = o.iv[0][0], ce = o.iv[0][1]; o.iv.slice(1).forEach(function (v) { if (v[0] <= ce) ce = Math.max(ce, v[1]); else { tot += ce - cs; cs = v[0]; ce = v[1]; } }); tot += ce - cs; m = Math.min(m, Math.ceil(tot / 60000)); }
-      return { name: o.name, email: o.email, min: Math.round(m) }; }).filter(function (x) { return x.min > 0; });
+      if (!o.bad && o.iv.length) { o.iv.sort(function (x, y) { return x[0] - y[0]; }); var tot = 0, cs = o.iv[0][0], ce = o.iv[0][1], mg = []; o.iv.slice(1).forEach(function (v) { if (v[0] <= ce) ce = Math.max(ce, v[1]); else { tot += ce - cs; mg.push([cs, ce]); cs = v[0]; ce = v[1]; } }); tot += ce - cs; mg.push([cs, ce]); o.mg = mg; m = Math.min(m, Math.ceil(tot / 60000)); }
+      return { name: o.name, email: o.email, min: Math.round(m), segs: o.mg || [] }; }).filter(function (x) { return x.min > 0; });
   }
   function zoomMatch(rows, pool) {
     var byNum = {}, byName = {}; pool.forEach(function (p) { if (p.university_id) byNum[String(p.university_id).toLowerCase()] = p; var k = nrm(p.full_name); (byName[k] = byName[k] || []).push(p); });
@@ -298,7 +298,7 @@
       if (!p) { var tk = nrm(r.name).split(' ').filter(function (x) { return x.length > 1; }), best = [], bs = 0;
         if (tk.length >= 2) pool.forEach(function (q) { var pt = nrm(q.full_name).split(' '), hit = tk.filter(function (x) { return pt.indexOf(x) >= 0; }).length, sc = hit / Math.max(tk.length, 1); if (hit >= 2 && sc >= 0.75 && hit / pt.length >= 0.5) { if (sc > bs) { bs = sc; best = [q]; } else if (sc === bs) best.push(q); } });
         if (best.length === 1) { p = best[0]; kind = 'maybe'; } }
-      return { name: r.name, email: r.email, min: r.min, uid: p ? p.user_id : '', kind: kind };
+      return { name: r.name, email: r.email, min: r.min, segs: r.segs || [], uid: p ? p.user_id : '', kind: kind };
     });
   }
   function zoomHtml(e) {
@@ -517,7 +517,9 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
   /* ───────── شهادة الحضور ───────── */
   function certHtml(c) {
     var d = new Date(c.starts_at).toLocaleDateString(ar() ? 'ar' : 'en', { year: 'numeric', month: 'long', day: 'numeric' });
-    var mins = c.minutes != null ? '<p><b>' + h(T('مدة حضوره الفعلية: ', 'Attendance time: ')) + h(fmtMin(c.minutes)) + '</b> ' + h(T('من أصل ', 'out of ')) + h(fmtMin(c.duration_min)) + '</p>' : '<p>' + h(T('مدة الويبينار: ', 'Webinar length: ')) + h(fmtMin(c.duration_min)) + '</p>';
+    var sg = Array.isArray(c.segs) ? c.segs : [], tf = function (x) { return new Date(x).toLocaleTimeString(ar() ? 'ar' : 'en', { hour: '2-digit', minute: '2-digit' }); };
+    var segHtml = sg.length ? '<p style="font-size:14px;line-height:1.9"><b>' + h(sg.length > 1 ? T('فترات الحضور: ', 'Attendance periods: ') : T('فترة الحضور: ', 'Attendance period: ')) + '</b>' + sg.map(function (g) { return '<span dir="ltr" style="display:inline-block;margin:0 4px">' + h(tf(g.a)) + ' – ' + h(tf(g.b)) + '</span>'; }).join(' ، ') + '</p>' : '';
+    var mins = c.minutes != null ? segHtml + '<p><b>' + h(sg.length > 1 ? T('إجمالي مدة الحضور: ', 'Total attendance: ') : T('مدة حضوره الفعلية: ', 'Attendance time: ')) + h(fmtMin(c.minutes)) + '</b> ' + h(T('من أصل ', 'out of ')) + h(fmtMin(c.duration_min)) + '</p>' : '<p>' + h(T('مدة الويبينار: ', 'Webinar length: ')) + h(fmtMin(c.duration_min)) + '</p>';
     var head = c.org ? '<p>' + h(T('تتشرف ', 'We, ')) + '<b>' + h(c.org) + '</b>' + h(T(' بمنح', ' hereby award')) + '</p>' : '<p>' + h(T('نفيد بأن', 'This is to certify that')) + '</p>';
     var mid = c.org ? '<p>' + h(T('هذه الشهادة تقديراً لحضوره/ا فعاليات الويبينار', 'this certificate in recognition of attending the webinar')) + '</p>' : '<p>' + h(T('قد حضر/ت الويبينار', 'attended the webinar')) + '</p>';
     return '<div class="wb-cr" dir="' + (ar() ? 'rtl' : 'ltr') + '">' + (c.logo ? '<img src="logo.png" alt="" style="height:70px">' : '') + '<h1>' + h(c.org ? T('شهادة مشاركة', 'Certificate of Participation') : T('شهادة حضور', 'Certificate of Attendance')) + '</h1>' + head + '<div class="nm">' + h(c.full_name) + '</div>' + mid +
@@ -575,9 +577,9 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
     'wb-zx': function () { W.zoom = null; redraw(); },
     'wb-zapply': function () {
       var z = W.zoom; if (!z) return; var out = [];
-      z.rows.forEach(function (r, i) { var c = $q('#wbz-c-' + i), s = $q('#wbz-s-' + i); if (c && c.checked && s && s.value) out.push({ u: s.value, m: r.min }); });
+      z.rows.forEach(function (r, i) { var c = $q('#wbz-c-' + i), s = $q('#wbz-s-' + i); if (c && c.checked && s && s.value) out.push({ u: s.value, m: r.min, s: (r.segs || []).filter(function (g) { return g[1] - g[0] >= 60000; }).slice(0, 60).map(function (g) { return [new Date(g[0]).toISOString(), new Date(g[1]).toISOString()]; }) }); });
       if (!out.length) { W.err = T('لا صفوف محدَّدة ومطابقة', 'No matched rows selected'); return redraw(); }
-      var seen = {}; out = out.filter(function (x) { if (seen[x.u]) { seen[x.u].m = Math.max(seen[x.u].m, x.m); return false; } seen[x.u] = x; return true; });
+      var seen = {}; out = out.filter(function (x) { if (seen[x.u]) { seen[x.u].m = Math.max(seen[x.u].m, x.m); seen[x.u].s = (seen[x.u].s || []).concat(x.s || []).slice(0, 60); return false; } seen[x.u] = x; return true; });
       go(async function () { var n = await rpc('wb_zoom_apply', { p_id: W.id, p_rows: out }); W.zoom = null; W.msg = h(T('✅ حُدّثت مدة ' + n + ' طالب من تقرير Zoom', '✅ Updated ' + n + ' attendees from the Zoom report')); await loadTab(); await loadEvents(); });
     },
     'wb-cadd': function () { chkAdd(false); },
