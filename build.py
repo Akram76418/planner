@@ -13,7 +13,7 @@ libs = ('<script src="config.js"></script>\n'
         '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>\n'
         '<script>window.supabase||document.write(\'<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\\/script>\')</script>\n'
         '<script>window.supabase||document.write(\'<script src="https://cdnjs.cloudflare.com/ajax/libs/supabase-js/2.45.4/supabase.min.js"><\\/script>\')</script>\n'
-        '<script src="sync.js"></script>\n<script src="comm.js"></script>\n<script src="exams.js"></script>\n<script src="rs.js"></script>\n<script src="wb.js"></script>\n<script src="bks.js"></script>\n<script src="ext.js"></script>\n<script src="logs.js"></script>\n<script src="ledger.js"></script>\n<script src="takaful.js"></script>\n<script src="booking.js"></script>\n<script src="iv.js"></script>\n')
+        '<script src="sync.js"></script>\n<script src="comm.js"></script>\n<script src="exams.js"></script>\n<script src="rs.js"></script>\n<script src="wb.js"></script>\n<script src="bks.js"></script>\n<script src="ext.js"></script>\n<script src="logs.js"></script>\n<script src="ledger.js"></script>\n<script src="sales.js"></script>\n<script src="takaful.js"></script>\n<script src="booking.js"></script>\n<script src="iv.js"></script>\n')
 reg = ("<script>(function(){if(!('serviceWorker' in navigator))return;var had=!!navigator.serviceWorker.controller,done=false;"
        "function busy(){var m=document.getElementById('modal'),a=document.activeElement;return (m&&m.classList.contains('on'))||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value);}"
        "function go(){if(done)return;if(busy()){setTimeout(go,15000);return}done=true;location.reload()}"

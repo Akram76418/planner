@@ -21,7 +21,7 @@ language sql stable security definer set search_path = public as $$
       not exists (select 1 from public.admin_perms where user_id = auth.uid())
       or (k <> 'main' and coalesce((select (perms ->> k)::boolean from public.admin_perms where user_id = auth.uid()), false)))
     when public.current_user_role() in ('staff','professor') then
-      k in ('book','ex','wb','rs','iv')
+      k in ('book','ex','wb','rs','iv','sales')
       and coalesce((select (perms ->> k)::boolean from public.user_perms where user_id = auth.uid()), false)
     else false end;
 $$;
@@ -55,7 +55,7 @@ declare k text; clean jsonb := '{}'::jsonb;
 begin
   if not public.admin_can('main') then raise exception 'main admin only'; end if;
   if not exists (select 1 from profiles where id = p_user and role::text in ('staff','professor')) then raise exception 'not staff'; end if;
-  foreach k in array array['book','ex','wb','rs','iv'] loop
+  foreach k in array array['book','ex','wb','rs','iv','sales'] loop
     if coalesce((p_perms ->> k)::boolean, false) then clean := clean || jsonb_build_object(k, true); end if;
   end loop;
   if clean = '{}'::jsonb then delete from user_perms where user_id = p_user;

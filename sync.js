@@ -93,7 +93,7 @@
     return id.toLowerCase() + '@planner.local';
   }
   /* ---------- role context: what this account may see ---------- */
-  var UPERMS_OK = ['book', 'ex', 'wb', 'rs', 'iv']; window.UPERMS = null;
+  var UPERMS_OK = ['book', 'ex', 'wb', 'rs', 'iv', 'sales']; window.UPERMS = null;
   window.CTX = null; window.COMM_ONLY = false; window.HAS_COMM = false; window.PERMS = null;
   /* صلاحيات المسؤول: PERMS=null تعني مسؤولاً رئيسياً (كل شيء)؛ وإلا كائن مفاتيحه الصلاحيات الممنوحة. 'main' للرئيسي فقط. */
   window.CAN = function (k) {
