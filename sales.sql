@@ -24,11 +24,24 @@ create table if not exists public.sales_lines (
   unit text not null default 'كغم' check (length(unit) <= 20),
   price numeric(12,2) not null default 0 check (price >= 0)    -- سعر الوحدة
 );
+create table if not exists public.sales_pays (          -- سجلّ الدفعات (توثيق كل مبلغ مقبوض وتاريخه)
+  id bigint generated always as identity primary key,
+  order_id bigint not null references public.sales_orders(id) on delete cascade,
+  owner uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  customer text not null,
+  amount numeric(12,2) not null check (amount <> 0),     -- موجب = دفعة، سالب = تصحيح
+  day date not null default current_date,
+  note text check (note is null or length(note) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists sales_pays_order on public.sales_pays (order_id);
+create index if not exists sales_pays_owner on public.sales_pays (owner, day desc);
 create index if not exists sales_orders_owner_day on public.sales_orders (owner, day desc);
 create index if not exists sales_lines_order on public.sales_lines (order_id);
 alter table public.sales_orders enable row level security;
 alter table public.sales_lines enable row level security;
-revoke all on public.sales_orders, public.sales_lines from anon;
+alter table public.sales_pays enable row level security;
+revoke all on public.sales_orders, public.sales_lines, public.sales_pays from anon;
 
 -- منح/سحب الصلاحية للحسابات العادية (يشمل المفتاح الجديد)
 create or replace function public.admin_can(k text) returns boolean
@@ -62,6 +75,7 @@ grant execute on function public.comm_set_user_perms(uuid, jsonb) to authenticat
 
 drop policy if exists "sales ord all" on public.sales_orders;
 drop policy if exists "sales line all" on public.sales_lines;
+drop policy if exists "sales pay all" on public.sales_pays;
 create policy "sales ord all" on public.sales_orders for all to authenticated
   using (owner = auth.uid() and public.admin_can('sales'))
   with check (owner = auth.uid() and public.admin_can('sales'));
@@ -69,5 +83,9 @@ create policy "sales line all" on public.sales_lines for all to authenticated
   using (owner = auth.uid() and public.admin_can('sales'))
   with check (owner = auth.uid() and public.admin_can('sales')
               and exists (select 1 from public.sales_orders o where o.id = order_id and o.owner = auth.uid()));
-grant select, insert, update, delete on public.sales_orders, public.sales_lines to authenticated;
+create policy "sales pay all" on public.sales_pays for all to authenticated
+  using (owner = auth.uid() and public.admin_can('sales'))
+  with check (owner = auth.uid() and public.admin_can('sales')
+              and exists (select 1 from public.sales_orders o where o.id = order_id and o.owner = auth.uid()));
+grant select, insert, update, delete on public.sales_orders, public.sales_lines, public.sales_pays to authenticated;
 select 'ready' as status;
