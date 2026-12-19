@@ -73,7 +73,7 @@
     '.xm-stt{color:var(--muted,#6b7280);margin-bottom:8px}.xm-stt.ok{color:#15803d;font-weight:600}.xm-stt.part{color:#b45309;font-weight:600}.xm-info .btn{width:100%}' +
     '.xm-content{background:rgba(14,116,144,.07);border:1px solid rgba(14,116,144,.30);border-radius:10px;padding:14px 16px}.xm-qtext{font-size:17px;line-height:1.9;margin:0 0 10px;white-space:pre-wrap}' +
     '.xm-prompt{font-size:13px;font-weight:700;color:var(--accent,#0f766e);margin:10px 0 4px}.xm-content .xm-opt{border:1px solid transparent;border-radius:8px;padding:7px 9px;margin:3px 0;gap:9px;align-items:flex-start}.xm-content .xm-opt:hover{background:rgba(127,127,127,.13)}.xm-content .xm-opt.on{background:rgba(14,116,144,.18);border-color:rgba(14,116,144,.45)}' +
-    '.xm-opt>span{flex:1;min-width:0}.xm-qtext,.xm-opt{text-align:start}.xm-let{font-weight:700;min-width:1.5em;display:inline-block}.xm-jbox{margin-top:12px;padding-top:10px;border-top:1px dashed rgba(14,116,144,.35)}.xm-jbox .xm-just{margin-top:4px;border-radius:8px;padding:9px 11px;box-sizing:border-box}' +
+    '.xm-opt{flex-direction:row!important}.xm-opt input[type=radio],.xm-opt input[type=checkbox]{width:20px!important;height:20px;flex:none;margin:5px 0 0;padding:0;accent-color:#0e7490}.xm-opt>span{flex:1;min-width:0}.xm-qtext,.xm-opt{text-align:start}.xm-let{font-weight:700;min-width:1.5em;display:inline-block}.xm-jbox{margin-top:12px;padding-top:10px;border-top:1px dashed rgba(14,116,144,.35)}.xm-jbox .xm-just{margin-top:4px;border-radius:8px;padding:9px 11px;box-sizing:border-box}' +
     '@media(max-width:820px){.xm-side .xm-leg,.xm-side #xm-prog{display:none}.xm-nav{grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px}.xm-nb{height:34px}.xm-blk h4{padding:8px 12px}.xm-tbar .xm-timer span{font-size:13px;padding:3px 9px}.xm-tbar{padding:8px 12px}}' +
     '.xm-pager{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}.xm-sum{width:100%;border-collapse:collapse}.xm-sum th,.xm-sum td{padding:9px 10px;border-bottom:1px solid var(--bd,#e5e7eb);text-align:start}.xm-sum th{background:rgba(14,116,144,.12);font-size:13px}.xm-sum tr.go{cursor:pointer}.xm-sum tr.go:hover{background:rgba(127,127,127,.1)}' +
     '.xm-score{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:12px;background:rgba(14,116,144,.10);border:1px solid rgba(14,116,144,.35);margin-bottom:14px}.xm-score .big{font-size:34px;font-weight:800;line-height:1}.xm-score .of{font-size:15px;color:var(--muted,#6b7280)}' +
@@ -113,7 +113,7 @@
   document.head.appendChild(css3);
   /* أزرار تمرير عائمة (أعلى/أسفل) + تمدّد تلقائي لخانات الخيارات */
   (function () {
-    var box = document.createElement('div'); box.id = 'xm-scr'; box.style.cssText = 'position:fixed;left:12px;bottom:16px;z-index:99990;display:none;flex-direction:column;gap:8px';
+    var box = document.createElement('div'); box.id = 'xm-scr'; box.style.cssText = 'position:fixed;left:12px;bottom:16px;z-index:100001;display:none;flex-direction:column;gap:8px';
     var bs = 'width:44px;height:44px;border-radius:50%;border:0;background:#0e7490;color:#fff;font-size:20px;box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer';
     box.innerHTML = '<button type="button" data-d="-1" aria-label="up" style="' + bs + '">▲</button><button type="button" data-d="1" aria-label="down" style="' + bs + '">▼</button>';
     box.addEventListener('click', function (e) {
