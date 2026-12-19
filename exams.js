@@ -103,14 +103,32 @@
     '.xq-stem{width:100%;box-sizing:border-box;font-size:15.5px;line-height:1.7;padding:10px 12px;border-radius:10px;border:1px solid var(--bd,#cfd4da);resize:vertical;min-height:70px}' +
     '.xq-lbl{margin:12px 0 6px;font-weight:700;font-size:14px}.xq-os{display:flex;flex-direction:column;gap:6px}' +
     '.xq-o{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--bd,#cfd4da);border-radius:10px;background:rgba(127,127,127,.05)}.xq-o:has(.xq-c input:checked){background:rgba(21,128,61,.12);border-color:#15803d}' +
-    '.xq-o input[data-q="opt"]{flex:1;min-width:0;border:0;background:transparent;font:inherit;padding:6px 4px;outline:none}.xq-o input[data-q="opt"]:focus{box-shadow:0 1px 0 var(--accent,#0f766e)}' +
+    '.xq-o{flex-wrap:wrap}.xq-o .xq-ta{flex:1 1 220px;min-width:0;border:0;background:transparent;font:inherit;line-height:1.7;padding:6px 4px;outline:none;resize:none;overflow:hidden;color:inherit;box-sizing:border-box}.xq-o .xq-ta:focus{box-shadow:0 1px 0 var(--accent,#0f766e)}@media(max-width:600px){.xq-o .xq-ta{flex:1 1 100%;order:5;border-top:1px dashed var(--bd,#cfd4da);padding-top:8px}}' +
     '.xq-l{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;background:rgba(127,127,127,.18);font-weight:700;font-size:13px}' +
-    '.xq-c{position:relative;display:inline-flex;cursor:pointer}.xq-c input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.xq-c span{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--bd,#9ca3af);color:transparent;font-weight:800;font-size:14px;transition:all .12s}.xq-c input:checked+span{background:#15803d;border-color:#15803d;color:#fff}' +
+    '.xq-c{position:relative;display:inline-flex;cursor:pointer}.xq-c input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.xq-c span{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 12px;border-radius:99px;border:2px solid var(--bd,#9ca3af);color:var(--muted,#6b7280);font-weight:700;font-size:13px;transition:all .12s;white-space:nowrap}.xq-c span::before{content:"○";font-size:15px}.xq-c input:checked+span{background:#15803d;border-color:#15803d;color:#fff}.xq-c input:checked+span::before{content:"✓"}' +
     '.xq-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:8px 0}.xq-adv{margin-top:10px;border-top:1px dashed var(--bd,#cfd4da);padding-top:8px}.xq-adv summary{cursor:pointer;font-weight:600;color:var(--accent,#0f766e)}.xq-adv .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}.xq-adv label{display:block;margin-top:8px}';
   css3.textContent += '.xm-qimg img{max-width:100%;max-height:440px;border-radius:10px;margin:8px 0;display:block;cursor:zoom-in;border:1px solid var(--bd,#cfd4da)}.xq-img{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.xq-thumb{max-height:90px;max-width:160px;border-radius:8px;border:1px solid var(--bd,#cfd4da)}' +
     '#xm-lvw{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99998;max-width:92vw;background:#b45309;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center}#xm-lvw button{background:rgba(255,255,255,.25);color:#fff;border:0;border-radius:6px;padding:2px 8px;cursor:pointer}' +
     '.xia td,.xia th{vertical-align:top}.xia-b{display:flex;align-items:center;gap:6px;font-size:12px}.xia-b i{display:inline-block;height:9px;background:#9ca3af;border-radius:3px}.xia-b.ok i{background:#15803d}.xia-n{font-size:12px;color:#b45309}';
   document.head.appendChild(css3);
+  /* أزرار تمرير عائمة (أعلى/أسفل) + تمدّد تلقائي لخانات الخيارات */
+  (function () {
+    var box = document.createElement('div'); box.id = 'xm-scr'; box.style.cssText = 'position:fixed;left:12px;bottom:16px;z-index:99990;display:none;flex-direction:column;gap:8px';
+    var bs = 'width:44px;height:44px;border-radius:50%;border:0;background:#0e7490;color:#fff;font-size:20px;box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer';
+    box.innerHTML = '<button type="button" data-d="-1" aria-label="up" style="' + bs + '">▲</button><button type="button" data-d="1" aria-label="down" style="' + bs + '">▼</button>';
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return; var d = Number(b.dataset.d), sc = document.getElementById('xm-pv'), step = Math.round((sc ? sc.clientHeight : window.innerHeight) * 0.8);
+      (sc || window).scrollBy({ top: d * step, behavior: 'smooth' });
+    });
+    function grow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+    document.addEventListener('input', function (e) { if (e.target && e.target.classList && e.target.classList.contains('xq-ta')) grow(e.target); });
+    setInterval(function () {
+      if (!document.body) return; if (!box.parentNode) document.body.appendChild(box);
+      box.style.display = document.querySelector('.xm-ed, .xm-shell, #xm-pv') ? 'flex' : 'none';
+      Array.prototype.forEach.call(document.querySelectorAll('.xq-ta'), function (t) { if (t.offsetHeight && (t.scrollHeight > t.clientHeight + 2 || !t.style.height)) grow(t); });
+    }, 500);
+  })();
+
 
   var X = { loaded: false, list: [], view: 'list', busy: false, err: '', msg: '', run: null, res: null, ed: null, rv: null, usage: null, tick: null, cohorts: null };
 
@@ -444,7 +462,7 @@
       '<textarea data-q="stem" rows="2" class="xq-stem" placeholder="' + h(T('اكتب نص السؤال هنا…', 'Type the question here…')) + '">' + h(q.stem) + '</textarea>' +
       '<div class="xq-img">' + (q.img ? '<img class="xq-thumb" src="' + h(q.img) + '" alt=""><button class="btn sm bad" data-act="xm-imgdel" data-i="' + qi + '">✕ ' + h(T('إزالة الصورة', 'Remove image')) + '</button>' : '') + '<label class="btn sm" style="cursor:pointer">🖼 ' + h(q.img ? T('تغيير الصورة', 'Change image') : T('إرفاق صورة (اختياري)', 'Attach image (optional)')) + '<input type="file" hidden accept="image/*" data-xm="qimg" data-i="' + qi + '"></label></div>' +
       '<div class="xq-lbl">' + h(T('الخيارات', 'Options')) + ' <span class="sub">— ' + h(T('ضع علامة ✓ على الإجابة الصحيحة', 'tick ✓ the correct answer')) + '</span></div>' +
-      '<div class="xq-os">' + q.options.map(function (o, oi) { return '<div class="xq-o"><label class="xq-c" title="' + h(T('إجابة صحيحة', 'Correct')) + '"><input type="checkbox" data-q="cor" data-o="' + oi + '"' + (q.correct.indexOf(oi) > -1 ? ' checked' : '') + '><span>✓</span></label><span class="xq-l">' + LET(oi) + '</span><input data-q="opt" data-o="' + oi + '" value="' + h(o) + '" placeholder="' + h(T('الخيار ', 'Option ')) + LET(oi) + '">' + (q.options.length > 2 ? '<button class="btn sm" data-act="xm-odel" data-i="' + qi + '" data-o="' + oi + '" title="' + h(T('حذف الخيار', 'Remove option')) + '">✕</button>' : '') + '</div>'; }).join('') + '</div>' +
+      '<div class="xq-os">' + q.options.map(function (o, oi) { return '<div class="xq-o"><label class="xq-c" title="' + h(T('إجابة صحيحة', 'Correct')) + '"><input type="checkbox" data-q="cor" data-o="' + oi + '"' + (q.correct.indexOf(oi) > -1 ? ' checked' : '') + '><span>' + h(T('صحيحة', 'Correct')) + '</span></label><span class="xq-l">' + LET(oi) + '</span><textarea class="xq-ta" dir="auto" rows="1" data-q="opt" data-o="' + oi + '" placeholder="' + h(T('الخيار ', 'Option ')) + LET(oi) + '">' + h(o) + '</textarea>' + (q.options.length > 2 ? '<button class="btn sm" data-act="xm-odel" data-i="' + qi + '" data-o="' + oi + '" title="' + h(T('حذف الخيار', 'Remove option')) + '">✕</button>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="xq-row">' + (q.options.length < 10 ? '<button class="btn sm" data-act="xm-oadd" data-i="' + qi + '">＋ ' + h(T('خيار', 'Option')) + '</button>' : '') +
       '<label class="ck"><input type="checkbox" data-q="multi"' + (q.multi ? ' checked' : '') + '> ' + h(T('أكثر من إجابة صحيحة (درجة جزئية)', 'Multiple correct answers (partial credit)')) + '</label></div>' +
       '<details class="xq-adv"' + (adv ? ' open' : '') + '><summary>⚙ ' + h(T('خيارات متقدمة: التصنيف، معيار التبرير', 'Advanced: category, justification rubric')) + '</summary>' +
