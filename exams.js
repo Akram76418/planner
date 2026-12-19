@@ -81,6 +81,18 @@
     '.xm-content .xm-opt.cor{background:rgba(21,128,61,.14);border-color:#15803d}.xm-content .xm-opt.wrong{background:rgba(185,28,28,.12);border-color:#b91c1c}.xm-fb{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.12);font-size:13.5px}' +
     '.xm-ec{border:1px solid var(--bd,#cfd4da);border-radius:12px;padding:14px 16px;margin:10px 0;background:var(--card,transparent)}.xm-ec .t{font-size:16px;font-weight:700}.xm-chip{display:inline-block;background:var(--card-2,rgba(127,127,127,.14));border-radius:99px;padding:2px 10px;font-size:12.5px;margin:2px 0 2px 4px}';
   document.head.appendChild(css2);
+  /* ألوان أوضح للسؤال والخيارات والتنقّل + تخطيط معاينة الجوال (لا يعتمد على عرض الشاشة) */
+  var css3 = document.createElement('style');
+  css3.textContent = '.xm-content{background:var(--card,#fff);border:2px solid #0e7490;border-radius:12px;padding:16px 18px;box-shadow:0 1px 5px rgba(0,0,0,.10)}' +
+    '.xm-qtext{font-size:18px;font-weight:600;line-height:1.9;color:var(--text,inherit);padding-bottom:10px;margin:0 0 12px;border-bottom:1px solid var(--bd,#cfd4da)}' +
+    '.xm-content .xm-opt{border:1.5px solid var(--bd,#aab3bd);background:rgba(127,127,127,.06);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:16px;line-height:1.7}' +
+    '.xm-content .xm-opt:hover{border-color:#0e7490;background:rgba(14,116,144,.12)}' +
+    '.xm-content .xm-opt.on{background:#0e7490;border-color:#0e7490;color:#fff;font-weight:600}.xm-content .xm-opt.on .xm-let{color:#fff}' +
+    '.xm-info{background:rgba(14,116,144,.12);border:1.5px solid #0e7490}.xm-qn{color:var(--text,inherit)}' +
+    '.xm-nb{border:1.5px solid var(--bd,#8a94a0)}.xm-nb.ok{background:#15803d;border-color:#15803d;color:#fff}.xm-nb.part{background:#f59e0b;border-color:#b45309;color:#1f2937}.xm-nb.cur{outline:3px solid #0ea5e9;outline-offset:2px}' +
+    '.xm-blk h4{background:#0e7490;color:#fff}' +
+    '.pv-m .xm-shell{grid-template-columns:1fr}.pv-m .xm-side{order:-1;position:static}.pv-m .xm-que{grid-template-columns:1fr}.pv-m .xm-side .xm-leg{display:none}.pv-m .xm-nav{grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px}.pv-m .xm-nb{height:34px}.pv-m .xm-content{padding:12px 13px}.pv-m .xm-qtext{font-size:16px}';
+  document.head.appendChild(css3);
 
   var css3 = document.createElement('style');
   css3.textContent = '.xq{border:1px solid var(--bd,#cfd4da);border-radius:14px;padding:14px 16px;margin:12px 0;background:var(--card,transparent);box-shadow:0 1px 3px rgba(0,0,0,.05)}' +
@@ -621,7 +633,7 @@
         body = qs.slice(pg * ps, (pg + 1) * ps).map(function (q, k) { return freeQ(fakeR, q, pg * ps + k).replace(/data-ex="fopt"/g, 'data-pv="opt"').replace(/data-act="xm-flag"/g, 'data-pv="flag"').replace(/data-ex="ftxt"/g, 'data-pv="txt"'); }).join('');
       } finally { X.run = keep; }
       var nav = qs.map(function (q, i) { var a = ans[q.id]; var ok = a && a.sel.length && (!useJ || (a.text || '').trim().length >= 5); return '<button class="xm-nb ' + (ok ? 'ok' : a && (a.sel.length || a.text) ? 'part' : '') + (i >= pg * ps && i < (pg + 1) * ps ? ' cur' : '') + (flag[q.id] ? ' fl' : '') + '" data-pv="go" data-i="' + i + '">' + (i + 1) + '</button>'; }).join('');
-      ov.innerHTML = '<div style="max-width:' + (wide ? '1100px' : '390px') + ';margin:0 auto"><div class="xm-tbar" style="position:static"><span class="tt">👁 ' + h(T('معاينة كما يراه الطالب', 'Student preview')) + ' — ' + h(e.title || T('اختبار', 'Exam')) + '</span><span class="sub">' + h(T('عرض تجريبي: لا يُحفظ شيء', 'Demo: nothing is saved')) + '</span><button class="btn sm" data-pv="w">' + (wide ? '📱 ' + h(T('عرض الجوال', 'Phone')) : '🖥 ' + h(T('عرض الحاسوب', 'Desktop'))) + '</button><button class="btn sm bad" data-pv="x">✕ ' + h(T('إغلاق', 'Close')) + '</button></div>' +
+      ov.innerHTML = '<div class="' + (wide ? '' : 'pv-m') + '" style="max-width:' + (wide ? '1100px' : '390px') + ';margin:0 auto"><div class="xm-tbar" style="position:static"><span class="tt">👁 ' + h(T('معاينة كما يراه الطالب', 'Student preview')) + ' — ' + h(e.title || T('اختبار', 'Exam')) + '</span><span class="sub">' + h(T('عرض تجريبي: لا يُحفظ شيء', 'Demo: nothing is saved')) + '</span><button class="btn sm" data-pv="w">' + (wide ? '📱 ' + h(T('عرض الجوال', 'Phone')) : '🖥 ' + h(T('عرض الحاسوب', 'Desktop'))) + '</button><button class="btn sm bad" data-pv="x">✕ ' + h(T('إغلاق', 'Close')) + '</button></div>' +
         '<div class="xm-shell"><div class="xm-main">' + body + '<div class="xm-pager"><button class="btn" data-pv="prev"' + (pg <= 0 ? ' disabled' : '') + '>→ ' + h(T('السابق', 'Previous')) + '</button><span class="sub">' + (pg + 1) + ' / ' + np() + '</span><button class="btn pri" data-pv="next"' + (pg >= np() - 1 ? ' disabled' : '') + '>' + h(T('التالي', 'Next')) + ' ←</button></div></div>' +
         '<aside class="xm-side"><div class="xm-blk"><h4>' + h(T('تنقل الاختبار', 'Quiz navigation')) + '</h4><div class="bd"><div class="xm-nav">' + nav + '</div></div></div></aside></div></div>';
     }
