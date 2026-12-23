@@ -1,5 +1,5 @@
 /* Service worker: يعمل التطبيق دون إنترنت، ويتحدّث تلقائياً عند توفر الاتصال. ارفع VERSION عند تغيير أي ملف. */
-const VERSION = 'planner-v149';
+const VERSION = 'planner-v150';
 const CDN_CACHE = 'planner-cdn';          // مكتبات الخارج والخطوط: لا تُحذف عند تحديث النسخة حتى يعمل التطبيق دون نت دائماً
 const SHELL = ['./', './index.html', './config.js', './sync.js', './comm.js', './exams.js', './rs.js', './wb.js', './bks.js', './ext.js', './logs.js', './ledger.js', './sales.js', './takaful.js', './booking.js', './iv.js', './logo.png', './manifest.json', './icon-192.png', './icon-512.png'];
 const CDN_PRE = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js', 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600&display=swap'];
@@ -42,12 +42,16 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'Comprehensive Academic Platform', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Comprehensive Academic Platform', { body: d.body || '', tag: d.tag || undefined, vibrate: [200, 100, 200], data: { url: d.url || './index.html' } }));
+  const urgent = !!d.urgent;
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'Comprehensive Academic Platform', { body: d.body || '', tag: d.tag || undefined, vibrate: urgent ? [300, 120, 300, 120, 600] : [200, 100, 200], requireInteraction: urgent, renotify: !!(urgent && d.tag), data: { url: d.url || './index.html' } }),
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => ws.forEach(w => { try { w.postMessage({ t: 'wbchk' }); } catch (_) {} }))
+  ]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
-    for (const w of ws) { if ('focus' in w) return w.focus(); }
+    for (const w of ws) { if ('focus' in w) { try { w.postMessage({ t: 'wbchk' }); } catch (_) {} return w.focus(); } }
     return self.clients.openWindow((e.notification.data && e.notification.data.url) || './index.html');
   }));
 });

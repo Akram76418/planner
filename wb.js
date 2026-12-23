@@ -86,7 +86,7 @@
     if (q.length < 2 || o.length < 2 || o.length > 6) { W.err = T('اكتب السؤال وخيارين إلى ستة', 'Enter a question and 2–6 options'); return redraw(); }
     if (cn != null && (!isFinite(cn) || cn < 0 || cn >= o.length)) { W.err = T('رقم الخيار الصحيح خارج النطاق', 'Correct option number out of range'); return redraw(); }
     if (!isFinite(sec) || sec < 15 || sec > 900) { W.err = T('المدة من 15 إلى 900 ثانية', 'Time must be 15–900 s'); return redraw(); }
-    var id = W.id; go(async function () { var cid = await rpc('wb_check_save', { p_id: id, p_q: q, p_opts: o, p_correct: cn, p_secs: Math.round(sec) }); if (pub) await rpc('wb_check_publish', { p_check: cid }); await loadTab(); });
+    var id = W.id; go(async function () { var cid = await rpc('wb_check_save', { p_id: id, p_q: q, p_opts: o, p_correct: cn, p_secs: Math.round(sec) }); var nm = ''; if (pub) { await rpc('wb_check_publish', { p_check: cid }); nm = await notifyCheck(cid); } await loadTab(); if (nm) { W.msg = h(nm); redraw(); } });
   }
   async function loadTab() {
     var e = cur(); if (!e) return;
@@ -143,6 +143,7 @@
     return '<div class="wb-card ' + s + '"><div class="wb-h"><b>' + h(e.title) + '</b> ' + pill(e) + (e.joined ? ' <span class="pill">' + h(T('حضرتَ', 'Attended')) + '</span>' : '') + '</div>' +
       '<div class="sub" style="margin-top:4px">' + h(untilTxt(e)) + (e.speaker ? '🎤 ' + h(e.speaker) + ' · ' : '') + '🗓 ' + h(fdt(e.starts_at)) + ' · ⏱ ' + e.duration_min + ' ' + h(T('دقيقة', 'min')) + '</div>' +
       (isMgr(e) ? '<div class="sub">✔ ' + e.attended + ' ' + h(T('حضر', 'attended')) + ' · ❓ ' + e.questions + '</div>' : '') +
+      (!isMgr(e) && (e.registered || e.joined) && window.wbPushState && window.wbPushState() !== 'granted' ? '<div class="wb-row" style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:8px"><span class="sub" style="flex:1;color:#92400e">🔔 ' + h(T('فعّل الإشعارات لتصلك أسئلة الحضور حتى وأنت داخل Zoom.', 'Turn on notifications so attendance questions reach you even inside Zoom.')) + '</span><button class="btn pri sm" data-act="wb-pushon">' + h(T('تفعيل الإشعارات', 'Enable notifications')) + '</button></div>' : '') +
       '<div class="wb-row">' + regBtns(e) + '<button class="btn" data-act="wb-open" data-id="' + e.id + '">' + h(T('التفاصيل', 'Details')) + '</button></div></div>';
   }
   function eventHtml(e) {
@@ -257,7 +258,7 @@
       '<div class="sub" style="margin-top:6px">' + h(T('هذه النتائج تراها أنت فقط ولا تدخل في الشهادة.', 'Only you can see this; it is not part of the certificate.')) + '</div></div>';
   }
   function chkTab(e) {
-    return '<div class="wb-card"><div class="sub">' + h(T('يظهر السؤال المنشور فوراً لمن سجّل حضوره بزر «انضمام» وصفحة التطبيق مفتوحة عنده، ويُغلق تلقائياً بانتهاء المدة. النتائج تُسجَّل وتُصدَّر مع الحضور ولا تؤثر على الشهادة.', 'A published question appears at once for students who pressed “Join” with the app open, and closes when time ends. Results are recorded and exported with attendance; they do not affect the certificate.')) + '</div>' +
+    return '<div class="wb-card"><div class="sub">' + h(T('يظهر السؤال المنشور فوراً لمن سجّل حضوره بزر «انضمام» كنافذة لافتة (صوت واهتزاز ووميض)، ويصل إشعار فوري لمن فعّل الإشعارات حتى وهو داخل Zoom، ويُغلق تلقائياً بانتهاء المدة. النتائج تُسجَّل وتُصدَّر مع الحضور ولا تؤثر على الشهادة.', 'A published question appears at once for students who pressed “Join”, as a flashing alert with sound, plus a push notification to devices with notifications enabled (even inside Zoom), and closes when time ends. Results are recorded and exported with attendance; they do not affect the certificate.')) + '</div>' +
       '<div class="wb-form" style="margin-top:8px"><label>' + h(T('نص السؤال', 'Question')) + '<input id="wb-cq" maxlength="300"></label>' +
       '<label>' + h(T('الخيارات (سطر لكل خيار، من 2 إلى 6)', 'Options (one per line, 2–6)')) + '<textarea id="wb-co" rows="4"></textarea></label>' +
       '<label>' + h(T('رقم الخيار الصحيح (1 = أول سطر؛ فارغ = تسجيل حضور فقط)', 'Correct option number (blank = presence only)')) + '<input id="wb-cc" inputmode="numeric" style="max-width:120px"></label>' +
@@ -586,7 +587,8 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
     },
     'wb-cadd': function () { chkAdd(false); },
     'wb-caddp': function () { chkAdd(true); },
-    'wb-cpub': function (el) { go(async function () { await rpc('wb_check_publish', { p_check: Number(el.dataset.id) }); await loadTab(); }); },
+    'wb-cpub': function (el) { go(async function () { var cid = Number(el.dataset.id); await rpc('wb_check_publish', { p_check: cid }); var nm = await notifyCheck(cid); await loadTab(); W.msg = h(nm); redraw(); }); },
+    'wb-pushon': function () { go(async function () { await pushEnable(); }); },
     'wb-cclose': function (el) { go(async function () { await rpc('wb_check_close', { p_check: Number(el.dataset.id) }); await loadTab(); }); },
     'wb-cdel': function (el) { if (!window.confirm(T('حذف السؤال ونتائجه؟', 'Delete this question and its results?'))) return; go(async function () { await rpc('wb_check_delete', { p_check: Number(el.dataset.id) }); await loadTab(); }); },
     'wb-pvote': function (el) { go(async function () { await rpc('wb_poll_vote', { p_poll: Number(el.dataset.id), p_opt: Number(el.dataset.o) }); await loadTab(); }); },
@@ -702,35 +704,94 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
   window.addEventListener('pageshow', pingAll); window.addEventListener('online', pingAll); window.addEventListener('focus', pingAll);
   window.wbPingNow = pingAll;
 
-  /* سؤال الحضور: نافذة فوق أي صفحة في التطبيق للطالب الذي سجّل حضوره */
-  var chkShown = {}, chkTimer = null;
-  function chkClose() { var d = document.getElementById('wb-chkov'); if (d) d.remove(); if (chkTimer) { clearInterval(chkTimer); chkTimer = null; } }
+  /* سؤال الحضور: نافذة لافتة فوق أي صفحة في التطبيق للطالب الذي سجّل حضوره (صوت + اهتزاز + وميض + شريط وقت) */
+  var chkShown = {}, chkTimer = null, chkTitle0 = null, chkAC = null;
+  function chkCss() {
+    if (document.getElementById('wb-chkcss')) return; var st = document.createElement('style'); st.id = 'wb-chkcss';
+    st.textContent = '@keyframes wbchkbg{0%,100%{background:rgba(120,0,0,.62)}50%{background:rgba(220,38,38,.78)}}' +
+      '@keyframes wbchkpop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.04);opacity:1}100%{transform:scale(1)}}' +
+      '@keyframes wbchkglow{0%,100%{box-shadow:0 0 0 4px #f59e0b,0 10px 40px rgba(0,0,0,.5)}50%{box-shadow:0 0 0 10px #ef4444,0 0 40px 8px rgba(239,68,68,.7)}}' +
+      '@keyframes wbchkshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(14deg)}60%{transform:rotate(-10deg)}80%{transform:rotate(10deg)}}' +
+      '#wb-chkov{animation:wbchkbg 1s ease-in-out infinite}#wb-chkov .wb-chkcard{animation:wbchkpop .35s ease-out,wbchkglow 1s ease-in-out infinite .35s}' +
+      '#wb-chkov .wb-bell{display:inline-block;animation:wbchkshake .8s ease-in-out infinite}' +
+      '#wb-chkov .wb-chkopt{display:block;width:100%;margin:8px 0;padding:13px 14px;font-size:16px;font-weight:600;text-align:start;border:2px solid #94a3b8;border-radius:12px;background:#fff;color:#111;cursor:pointer}' +
+      '#wb-chkov .wb-chkopt.sel{background:#dcfce7;border-color:#16a34a}' +
+      '#wb-chkbar{height:10px;border-radius:6px;background:#e5e7eb;overflow:hidden;margin:8px 0}#wb-chkbar i{display:block;height:100%;width:100%;background:#16a34a;transition:width 1s linear,background .5s}';
+    document.head.appendChild(st);
+  }
+  function chkBeep() {
+    try { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; chkAC = chkAC || new AC(); if (chkAC.state === 'suspended') chkAC.resume();
+      [0, .22, .44].forEach(function (t, k) { var o = chkAC.createOscillator(), g = chkAC.createGain(); o.type = 'sine'; o.frequency.value = k === 2 ? 1175 : 880; g.gain.value = .0001; o.connect(g); g.connect(chkAC.destination); var t0 = chkAC.currentTime + t; g.gain.exponentialRampToValueAtTime(.35, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .18); o.start(t0); o.stop(t0 + .2); });
+    } catch (e) {}
+  }
+  function chkClose() { var d = document.getElementById('wb-chkov'); if (d) d.remove(); if (chkTimer) { clearInterval(chkTimer); chkTimer = null; } if (chkTitle0 != null) { document.title = chkTitle0; chkTitle0 = null; } }
   function chkShow(c) {
-    if (document.getElementById('wb-chkov')) return; chkShown[c.id] = 1;
+    if (document.getElementById('wb-chkov')) return; chkShown[c.id] = 1; chkCss();
     var d = document.createElement('div'); d.id = 'wb-chkov'; d.setAttribute('dir', document.documentElement.dir || 'rtl');
-    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
-    var left = c.left_s;
-    d.innerHTML = '<div style="background:var(--card,#fff);color:var(--text,#111);border-radius:14px;max-width:460px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="display:flex;justify-content:space-between;gap:8px"><b>✅ ' + h(T('سؤال حضور', 'Attendance check')) + '</b><span id="wb-chkt" class="pill warn"></span></div><div style="margin:10px 0;font-size:16px;font-weight:600">' + h(c.question) + '</div><div id="wb-chko"></div><div id="wb-chkm" class="sub" style="margin-top:8px"></div></div>';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto';
+    var left = c.left_s, total = Math.max(left, 1);
+    d.innerHTML = '<div class="wb-chkcard" style="background:var(--card,#fff);color:var(--text,#111);border-radius:18px;max-width:480px;width:100%;padding:18px;max-height:96vh;overflow:auto">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:20px;color:#b91c1c"><span class="wb-bell">🔔</span> ' + h(T('سؤال حضور — أجب الآن!', 'Attendance check — answer now!')) + '</b><span id="wb-chkt" class="pill warn" style="font-size:16px;font-weight:700"></span></div>' +
+      '<div id="wb-chkbar"><i></i></div>' +
+      '<div style="margin:10px 0 6px;font-size:18px;font-weight:700;line-height:1.5" dir="auto">' + h(c.question) + '</div><div id="wb-chko"></div><div id="wb-chkm" class="sub" style="margin-top:8px;font-weight:600"></div></div>';
     document.body.appendChild(d);
-    var box = d.querySelector('#wb-chko'), msg = d.querySelector('#wb-chkm'), tm = d.querySelector('#wb-chkt');
+    var box = d.querySelector('#wb-chko'), msg = d.querySelector('#wb-chkm'), tm = d.querySelector('#wb-chkt'), bar = d.querySelector('#wb-chkbar i');
     (c.options || []).forEach(function (o, i) {
-      var b = document.createElement('button'); b.className = 'btn' + (c.my_opt === i ? ' pri' : ''); b.style.cssText = 'display:block;width:100%;margin:6px 0;text-align:start'; b.textContent = o;
+      var b = document.createElement('button'); b.className = 'wb-chkopt' + (c.my_opt === i ? ' sel' : ''); b.setAttribute('dir', 'auto'); b.textContent = o;
       b.onclick = async function () {
-        try { await rpc('wb_check_answer', { p_check: c.id, p_opt: i }); box.querySelectorAll('button').forEach(function (x) { x.className = 'btn'; }); b.className = 'btn pri'; msg.textContent = T('✅ سُجّلت إجابتك (يمكنك تغييرها قبل انتهاء الوقت)', '✅ Answer recorded (you can change it before time ends)'); }
-        catch (e) { msg.textContent = e.message || String(e); }
+        try { await rpc('wb_check_answer', { p_check: c.id, p_opt: i }); box.querySelectorAll('button').forEach(function (x) { x.className = 'wb-chkopt'; }); b.className = 'wb-chkopt sel'; msg.style.color = '#15803d'; msg.textContent = T('✅ سُجّلت إجابتك (يمكنك تغييرها قبل انتهاء الوقت)', '✅ Answer recorded (you can change it before time ends)'); }
+        catch (e) { msg.style.color = '#b91c1c'; msg.textContent = e.message || String(e); }
       };
       box.appendChild(b);
     });
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 500]); } catch (e) {}
+    chkBeep();
+    chkTitle0 = document.title; var flip = 0;
     var t0 = Date.now(); tm.textContent = left + 's';
-    chkTimer = setInterval(function () { var r = left - Math.round((Date.now() - t0) / 1000); if (r <= 0) { chkClose(); return; } tm.textContent = r + 's'; }, 1000);
+    chkTimer = setInterval(function () {
+      var r = left - Math.round((Date.now() - t0) / 1000); if (r <= 0) { chkClose(); return; }
+      tm.textContent = r + 's'; bar.style.width = Math.max(0, 100 * r / total) + '%'; bar.style.background = r <= 15 ? '#dc2626' : r <= 40 ? '#f59e0b' : '#16a34a';
+      flip ^= 1; document.title = flip ? '🔔 ' + T('سؤال حضور!', 'Attendance check!') : chkTitle0;
+    }, 1000);
   }
-  setInterval(async function () {
+  var chkBusy = false;
+  async function chkPoll() {
+    if (chkBusy) return; chkBusy = true;
     try {
       if (!role() || !W.ev || document.getElementById('wb-chkov')) return; var now = Date.now();
       var evs = W.ev.filter(function (e) { if (!e.joined || e.is_mgr || e.cancelled) return false; var st = new Date(e.starts_at).getTime(); return now >= st - (e.open_before_min || 0) * 60000 && now <= st + e.duration_min * 60000 + 3600000; });
       for (var i = 0; i < evs.length; i++) { var r = await rpc('wb_check_active', { p_id: evs[i].id }); var c = r && r[0]; if (c && c.my_opt == null && !chkShown[c.id] && c.left_s > 2) { chkShow(c); return; } }
     } catch (e) { /* لم يُشغَّل webinar-checks.sql بعد */ }
-  }, 10000);
+    finally { chkBusy = false; }
+  }
+  setInterval(chkPoll, 8000);
+  /* فحص فوري عند العودة للتطبيق (مثلاً من Zoom بعد الضغط على الإشعار) أو وصول إشعار دفع */
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) chkPoll(); });
+  window.addEventListener('focus', chkPoll); window.addEventListener('pageshow', chkPoll);
+  try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.t === 'wbchk') { chkPoll(); setTimeout(chkPoll, 1500); } }); } catch (e) {}
+  setTimeout(chkPoll, 6000);
+  window.wbChkNow = chkPoll;
+
+  /* إشعار فوري بالدفع (Web Push) عند نشر سؤال حضور: يصل الطالب حتى لو كان داخل Zoom وتطبيقنا في الخلفية */
+  async function notifyCheck(cid) {
+    try {
+      var r = await sb().functions.invoke('wb-check-push', { body: { check: cid } });
+      var d = r && r.data;
+      if (r.error || !d || d.error) return T('⚠ نُشر السؤال، لكن تعذّر إرسال الإشعارات (دالة wb-check-push غير منشورة بعد).', '⚠ Published, but push notifications failed (wb-check-push function not deployed).');
+      return T('🔔 نُشر السؤال وأُرسل إشعار إلى ' + d.sent + ' جهاز. فعّل الإشعارات ' + d.subscribed + ' من أصل ' + d.targets + ' منضمّاً.', '🔔 Published; push sent to ' + d.sent + ' device(s). ' + d.subscribed + ' of ' + d.targets + ' joined attendees have notifications on.');
+    } catch (e) { return T('⚠ نُشر السؤال، لكن تعذّر إرسال الإشعارات.', '⚠ Published, but push notifications failed.'); }
+  }
+  function b64u(v) { var p = '='.repeat((4 - v.length % 4) % 4), b = (v + p).replace(/-/g, '+').replace(/_/g, '/'), r = atob(b), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  async function pushEnable() {
+    var C = window.PLANNER_CONFIG || {};
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { W.err = T('جهازك أو متصفحك لا يدعم الإشعارات. على iPhone: أضف التطبيق إلى الشاشة الرئيسية أولاً ثم افتحه منها.', 'Notifications are not supported here. On iPhone, add the app to the Home Screen first.'); return redraw(); }
+    var perm = await Notification.requestPermission(); if (perm !== 'granted') { W.err = T('لم تسمح بالإشعارات. فعّلها من إعدادات المتصفح للموقع.', 'Permission was not granted. Enable it in the browser site settings.'); return redraw(); }
+    var reg = await navigator.serviceWorker.ready;
+    var sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(C.VAPID_PUBLIC_KEY) });
+    var j = sub.toJSON(); var r = await sb().from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { onConflict: 'user_id,endpoint' });
+    if (r.error) throw r.error; W.pushOk = true; W.msg = h(T('✅ فُعّلت الإشعارات: ستصلك أسئلة الحضور حتى وأنت داخل Zoom.', '✅ Notifications on: attendance questions will reach you even inside Zoom.'));
+  }
+  window.wbPushState = function () { return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission; };
 
   window.WB = { visible: window.wbVisible };
 })();
