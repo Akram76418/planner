@@ -77,7 +77,8 @@
   }
 
   /* ───────── تحميل ───────── */
-  async function loadEvents() { W.ev = (await rpc('wb_list')) || []; W.loaded = true; }
+  async function loadCertPub() { try { var ids = await rpc('wb_cert_pub_ids'); W.certPub = {}; (ids || []).forEach(function (x) { W.certPub[typeof x === 'object' && x ? (x.wb_cert_pub_ids != null ? x.wb_cert_pub_ids : Object.values(x)[0]) : x] = true; }); } catch (e) { W.certPub = null; } }
+  async function loadEvents() { W.ev = (await rpc('wb_list')) || []; W.loaded = true; await loadCertPub(); }
   function cur() { return W.ev.filter(function (e) { return e.id === W.id; })[0]; }
   function isMgr(e) { return !!(e && e.is_mgr); }
   function chkAdd(pub) {
@@ -93,7 +94,7 @@
     else if (W.tab === 'polls') W.polls = (await rpc('wb_poll_list', { p_id: e.id })) || [];
     else if (W.tab === 'mine' && !isMgr(e)) { try { W.mine = (await rpc('wb_check_mine', { p_id: e.id })) || []; } catch (e7) { W.mine = []; } }
     else if (W.tab === 'chk' && isMgr(e)) W.chk = (await rpc('wb_check_list', { p_id: e.id })) || [];
-    else if (W.tab === 'att') { W.att = (await rpc('wb_attendees', { p_id: e.id })) || []; try { W.minReq = await rpc('wb_min_get', { p_id: e.id }); } catch (e4) { W.minReq = null; } try { W.fj = !!(await rpc('wb_fj_get', { p_id: e.id })); } catch (e8) { W.fj = null; } }
+    else if (W.tab === 'att') { W.att = (await rpc('wb_attendees', { p_id: e.id })) || []; try { W.minReq = await rpc('wb_min_get', { p_id: e.id }); } catch (e4) { W.minReq = null; } try { W.fj = !!(await rpc('wb_fj_get', { p_id: e.id })); } catch (e8) { W.fj = null; } try { W.cp = !!(await rpc('wb_certpub_get', { p_id: e.id })); } catch (e9) { W.cp = null; } }
     else if (W.tab === 'fb' && isMgr(e)) W.fb = (await rpc('wb_fb_list', { p_id: e.id })) || [];
     else if (W.tab === 'rec') W.recs = (await rpc('wb_rec_list', { p_event: e.id })) || [];
   }
@@ -165,7 +166,7 @@
       '<div class="wb-row">' + regBtns(e) +
       (safeUrl(e.materials_url) ? '<a class="btn" target="_blank" rel="noopener" href="' + h(e.materials_url) + '">📎 ' + h(T('المرفقات', 'Materials')) + '</a>' : '') +
       (safeUrl(e.record_url) ? '<a class="btn" target="_blank" rel="noopener" href="' + h(e.record_url) + '">▶ ' + h(T('تسجيل الجلسة', 'Session recording')) + '</a>' : '') +
-      (e.joined ? '<button class="btn" data-act="wb-cert" data-id="' + e.id + '">🎓 ' + h(T('شهادة الحضور', 'Attendance certificate')) + '</button>' : '') + '</div>' +
+      (e.joined && W.certPub && !W.certPub[e.id] ? '<span class="pill">🎓 ' + h(T('شهادة الحضور تُنشر لاحقاً', 'Certificate will be published later')) + '</span>' : '') + (e.joined && !(W.certPub && !W.certPub[e.id]) ? '<button class="btn" data-act="wb-cert" data-id="' + e.id + '">🎓 ' + h(T('شهادة الحضور', 'Attendance certificate')) + '</button>' : '') + '</div>' +
       (isMgr(e) ? '<div class="wb-row" style="border-top:1px dashed var(--line);padding-top:8px"><button class="btn sm" data-act="wb-edit" data-id="' + e.id + '">✎ ' + h(T('تعديل', 'Edit')) + '</button><button class="btn sm" data-act="wb-cancel" data-id="' + e.id + '" data-on="' + (e.cancelled ? 0 : 1) + '">' + h(e.cancelled ? T('استعادة', 'Restore') : T('إلغاء الويبنار', 'Cancel webinar')) + '</button><button class="btn sm bad" data-act="wb-del" data-id="' + e.id + '" data-confirm="1" data-confirm-text="' + h(T('تأكيد حذف الويبنار وكل بياناته؟', 'Delete webinar and all its data?')) + '">✕ ' + h(T('حذف', 'Delete')) + '</button></div>' : '') + '</div>';
   }
 
@@ -317,6 +318,7 @@
     return zoomHtml(e) + '<div class="wb-card"><div class="wb-h"><b>👥 ' + W.att.length + ' ' + h(T('في القائمة', 'listed')) + ' · ✔ ' + att + ' ' + h(T('حاضر', 'attended')) + ' · 🎓 ' + W.att.filter(ok).length + '</b><span style="flex:1"></span><button class="btn sm" data-act="wb-zimp">📥 ' + h(T('استيراد تقرير Zoom', 'Import Zoom report')) + '</button> <button class="btn sm" data-act="wb-acsv">⬇ ' + h(T('تصدير Excel منسّق', 'Export formatted Excel')) + '</button></div>' +
       '<div class="sub">' + h(T('تُحتسب مدة الحضور تلقائياً بينما صفحة الويبنار (أو البث المضمّن) مفتوحة عند الطالب بعد ضغط «انضمام». ومن دخل Zoom مباشرة أو أُغلقت صفحته فعدّل مدته يدوياً.', 'Duration is measured automatically while the webinar page is open after pressing “Join”. For others, edit the duration manually.')) + '</div>' +
       '<div class="form" style="align-items:end;margin:8px 0"><label>' + h(T('الحد الأدنى لإصدار الشهادة (دقيقة، فارغ = بلا شرط)', 'Minimum minutes for certificate (blank = none)')) + '<input id="wb-minreq" inputmode="numeric" value="' + h(mr || '') + '" style="max-width:160px"></label><button class="btn sm pri" data-act="wb-minsave">' + h(T('حفظ الشرط', 'Save rule')) + '</button></div>' +
+      (W.cp === null || W.cp === undefined ? '' : '<div class="card" style="margin:8px 0;border:2px solid ' + (W.cp ? '#15803d' : '#b45309') + '"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:160px">🎓 ' + h(W.cp ? T('شهادات الحضور منشورة للطلبة', 'Certificates are published') : T('شهادات الحضور غير منشورة (لا يراها الطلبة)', 'Certificates are NOT published')) + '</b><button class="btn ' + (W.cp ? 'bad' : 'pri') + '" data-act="wb-cptoggle">' + h(W.cp ? T('إيقاف النشر', 'Unpublish') : T('نشر الشهادات الآن', 'Publish certificates')) + '</button></div><div class="sub">' + h(T('انشرها بعد مراجعة الحضور واستيراد تقرير Zoom.', 'Publish after reviewing attendance and importing the Zoom report.')) + '</div></div>') +
       (W.fj === null ? '' : '<div class="form" style="align-items:center;margin:4px 0"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wb-fj" style="width:auto"' + (W.fj ? ' checked' : '') + '> ' + h(T('احسب مدة من ضغط «انضمام» من وقت انضمامه حتى نهاية الويبنار (يُؤخذ الأكبر بينها وبين مدة التطبيق). أقل دقة: لا يعرف التطبيق متى غادر.', 'Count time from pressing “Join” until the webinar ends (the larger of this and measured time). Less accurate: the app cannot tell when someone left.')) + '</label><button class="btn sm" data-act="wb-fjsave">' + h(T('حفظ', 'Save')) + '</button></div>') +
       '' +
       W.att.map(function (a) { return '<div class="wb-q wb-h" style="justify-content:space-between"><span>' + (a.joined_at ? '✔ ' : '○ ') + h(a.full_name || '') + ' <span class="sub">' + h(a.university_id || '') + ' · ' + h(a.acct_role || '') + (a.joined_at ? ' · ' + h(fshort(a.joined_at)) + ' · ⏱ ' + h(fmtMin(a.minutes || 0)) + (mr ? (ok(a) ? ' · 🎓' : ' · ✖') : '') : '') + '</span></span><span>' + (a.joined_at ? '<button class="btn sm" data-act="wb-amin" data-u="' + h(a.user_id) + '" data-m="' + (a.minutes || 0) + '">✎ ' + h(T('المدة', 'Duration')) + '</button> ' : '') + '<button class="btn sm' + (a.joined_at ? '' : ' pri') + '" data-act="wb-att" data-u="' + h(a.user_id) + '" data-on="' + (a.joined_at ? 0 : 1) + '">' + h(a.joined_at ? T('إلغاء الحضور', 'Unmark') : T('تأكيد الحضور', 'Mark attended')) + '</button></span></div>'; }).join('') + '</div>';
@@ -615,6 +617,7 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
         saveBlob('attendance-' + String(e.title).slice(0, 30).replace(/[\\/:*?"<>|]+/g, '-') + '.xlsx', new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }));
       });
     },
+    'wb-cptoggle': function () { var e = cur(), on = !W.cp; go(async function () { await rpc('wb_certpub_set', { p_id: e.id, p_on: on }); W.cp = on; await loadCertPub(); W.msg = h(on ? T('✅ نُشرت شهادات الحضور، وصار الطلبة يرونها', '✅ Certificates published') : T('أُوقف نشر الشهادات', 'Certificates unpublished')); }); },
     'wb-fjsave': function () { var e = cur(), on = !!(($q('#wb-fj') || {}).checked); go(async function () { await rpc('wb_fj_set', { p_id: e.id, p_on: on }); W.fj = on; W.msg = h(T('✅ حُفظ الخيار', '✅ Saved')); await loadTab(); }); },
     'wb-minsave': function () { var e = cur(), v = Number((($q('#wb-minreq') || {}).value || '').trim() || 0); go(async function () { await rpc('wb_min_set', { p_id: e.id, p_min: v }); W.minReq = v || null; W.msg = h(T('✅ حُفظ الشرط', '✅ Rule saved')); }); },
     'wb-amin': function (el) { var v = window.prompt(T('مدة الحضور بالدقائق:', 'Attendance minutes:'), el.dataset.m || '0'); if (v == null) return; var n = Number(v); if (!isFinite(n) || n < 0) return; go(async function () { await rpc('wb_set_minutes', { p_id: W.id, p_user: el.dataset.u, p_min: Math.round(n) }); await loadTab(); }); },
