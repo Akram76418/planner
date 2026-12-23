@@ -554,7 +554,7 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
     'wb-join': function (el) {
       var w = null; try { w = window.open('', '_blank'); } catch (e) {}
       go(async function () {
-        try { var ev0 = W.ev.filter(function (x) { return x.id === Number(el.dataset.id); })[0], mg = isMgr(ev0); var link = await rpc('wb_join', { p_id: Number(el.dataset.id) }); await loadEvents(); try { var pp = rpc('wb_ping', { p_id: Number(el.dataset.id) }); if (pp && pp.catch) pp.catch(function () {}); } catch (e5) {} var yv = ytId(link); if (yv) { try { if (w) w.close(); } catch (e2) {} W.embed = { v: yv, t: ev0 ? ev0.title : '', url: link }; W.msg = h(mg ? T('البث معروض أدناه.', 'Stream shown below.') : T('✅ سُجّل حضورك. البث معروض أدناه.', '✅ Attendance recorded. Stream shown below.')); return; } if (w && !w.closed) { w.opener = null; w.location.href = link; W.msg = h(mg ? T('تم فتح الرابط. إن لم تُفتح الصفحة: ', 'Opened. If it did not open: ') : T('✅ سُجّل حضورك. إن لم تُفتح الصفحة: ', '✅ Attendance recorded. If it did not open: ')) + '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(T('افتح رابط البث', 'open the join link')) + '</a>'; } else W.msg = h(T('✅ سُجّل حضورك. ', '✅ Attendance recorded. ')) + '<a class="btn pri" href="' + h(link) + '" target="_blank" rel="noopener">🎥 ' + h(T('افتح رابط البث', 'Open join link')) + '</a>'; }
+        try { var ev0 = W.ev.filter(function (x) { return x.id === Number(el.dataset.id); })[0], mg = isMgr(ev0); var link = await rpc('wb_join', { p_id: Number(el.dataset.id) }); await loadEvents(); try { pingAll(); } catch (e5) {} try { var pp = rpc('wb_ping', { p_id: Number(el.dataset.id) }); if (pp && pp.catch) pp.catch(function () {}); } catch (e5) {} var yv = ytId(link); if (yv) { try { if (w) w.close(); } catch (e2) {} W.embed = { v: yv, t: ev0 ? ev0.title : '', url: link }; W.msg = h(mg ? T('البث معروض أدناه.', 'Stream shown below.') : T('✅ سُجّل حضورك. البث معروض أدناه.', '✅ Attendance recorded. Stream shown below.')); return; } if (w && !w.closed) { w.opener = null; w.location.href = link; W.msg = h(mg ? T('تم فتح الرابط. إن لم تُفتح الصفحة: ', 'Opened. If it did not open: ') : T('✅ سُجّل حضورك. إن لم تُفتح الصفحة: ', '✅ Attendance recorded. If it did not open: ')) + '<a href="' + h(link) + '" target="_blank" rel="noopener">' + h(T('افتح رابط البث', 'open the join link')) + '</a>'; } else W.msg = h(T('✅ سُجّل حضورك. ', '✅ Attendance recorded. ')) + '<a class="btn pri" href="' + h(link) + '" target="_blank" rel="noopener">🎥 ' + h(T('افتح رابط البث', 'Open join link')) + '</a>'; }
         catch (e) { try { w && w.close(); } catch (x) {} throw e; }
       });
     },
@@ -687,12 +687,17 @@ S === 'ready' ? '<div class="pill ok" style="display:block;margin:8px 0;line-hei
   async function bgLoad() { try { if (!role() || document.hidden || W.busy) return; W.ev = (await rpc('wb_list')) || []; W.loaded = true; updWBN(); } catch (e) { /* لم يُشغَّل webinar.sql بعد */ } }
   setTimeout(bgLoad, 5000); setInterval(bgLoad, 180000);
   /* نبضة حضور كل دقيقة لما انضمّ إليه الطالب وهو في نافذة البث (تُحتسب المدة في الخادم) */
-  setInterval(function () {
+  function pingAll() {
     try { if (!role() || !W.ev) return; var now = Date.now();
       W.ev.forEach(function (e) { if (!e.joined || e.is_mgr || e.cancelled) return; var st = new Date(e.starts_at).getTime();
         if (now >= st - (e.open_before_min || 0) * 60000 && now <= st + e.duration_min * 60000 + 3600000) { var p = rpc('wb_ping', { p_id: e.id }); if (p && p.catch) p.catch(function () {}); } });
     } catch (e) {}
-  }, 60000);
+  }
+  setInterval(pingAll, 60000);
+  /* نبضة فورية عند العودة للتطبيق/الصفحة أو عودة الاتصال، حتى لا يضيع وقت الحضور */
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pingAll(); });
+  window.addEventListener('pageshow', pingAll); window.addEventListener('online', pingAll); window.addEventListener('focus', pingAll);
+  window.wbPingNow = pingAll;
 
   /* سؤال الحضور: نافذة فوق أي صفحة في التطبيق للطالب الذي سجّل حضوره */
   var chkShown = {}, chkTimer = null;
