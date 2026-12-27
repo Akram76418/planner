@@ -141,7 +141,7 @@
   function itemRow(x, c) {
     var inn = x.kind === 'in';
     return '<div class="row"><div class="main"><div class="t">' + h(x.person) + (x.done ? ' <span class="pill ok">' + h(inn ? T('مستلَم', 'Received') : T('مصروف', 'Paid')) + '</span>' : ' <span class="pill">' + h(inn ? T('لم يُستلم', 'Pending') : T('لم يُصرف', 'Pending')) + '</span>') + (x.ext ? ' <span class="pill">' + h(x.ext === 'course' ? T('رسوم دورة تدريبية', 'Course fees') : T('تبرع خارجي', 'External donation')) + '</span>' : '') + (x.src === 'self' ? ' <span class="pill">' + h(T('تعهّد من الموظف نفسه', 'Pledged by the employee')) + '</span>' : '') + (!inn && x.recv_confirmed ? ' <span class="pill ok">' + h(T('أكّد الاستلام', 'Confirmed receipt')) + '</span>' : '') + '</div></div>' +
-      '<div class="act"><input type="number" step="0.01" min="0" inputmode="decimal" style="width:110px" data-tk="amt" data-id="' + x.id + '" value="' + h(x.amount) + '" title="' + h(T('المبلغ', 'Amount')) + '"> <label class="ck"><input type="checkbox" data-tk="done" data-id="' + x.id + '"' + (x.done ? ' checked' : '') + '> ' + h(inn ? T('استُلم', 'Received') : T('صُرف', 'Paid')) + '</label> ' +
+      '<div class="act"><input type="number" step="0.01" min="0" inputmode="decimal" style="width:110px" data-tkx="amt" data-id="' + x.id + '" value="' + h(x.amount) + '" title="' + h(T('المبلغ', 'Amount')) + '"> <label class="ck"><input type="checkbox" data-tkx="done" data-id="' + x.id + '"' + (x.done ? ' checked' : '') + '> ' + h(inn ? T('استُلم', 'Received') : T('صُرف', 'Paid')) + '</label> ' +
       '<button class="btn sm bad" data-act="tk-del" data-id="' + x.id + '" data-confirm="1">' + h(T('حذف', 'Delete')) + '</button></div></div>';
   }
 
@@ -201,7 +201,7 @@
   }
   function tabBar(r) {
     var n = pendN(r), tabs = [['sum', '📊 ' + T('الملخص', 'Summary')], ['in', '👥 ' + T('المساهمون', 'Contributors')], ['out', '🎁 ' + T('المستفيدون', 'Beneficiaries')], ['don', '📣 ' + T('التبرع والنشر', 'Pledging') + (n ? ' 🔔' + n : '')], ['rep', '📄 ' + T('التقرير', 'Report')]];
-    return '<div class="tabs" style="margin:6px 0;flex-wrap:wrap">' + tabs.map(function (t) { return '<button class="btn sm' + (K.tab === t[0] ? ' pri' : '') + '" data-act="tk-tab" data-t="' + t[0] + '">' + h(t[1]) + '</button>'; }).join('') + '</div>';
+    return '<div class="tabs" style="margin:6px 0;flex-wrap:wrap">' + tabs.map(function (t) { return '<button class="btn sm' + (K.tab === t[0] ? ' pri' : '') + '" data-act="tkx-tab" data-t="' + t[0] + '">' + h(t[1]) + '</button>'; }).join('') + '</div>';
   }
   function stmt(r) {
     var s = sums(r), c = r.currency, cp = carryParts(r);
@@ -231,7 +231,7 @@
     } else if (K.tab === 'rep') {
       body = '<div class="card" style="margin:8px 0;overflow-x:auto"><div class="tabs"><button class="btn sm pri" data-act="tk-repx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm pri" data-act="tk-repw" data-id="' + r.id + '">⬇ Word</button> <button class="btn sm" data-act="tk-repp">🖨 ' + h(T('طباعة', 'Print')) + '</button></div>' + repHtml(r, false) + '</div>';
     } else {
-      body = stmt(r) + (r.closed ? '<p class="pill">' + h(T('الدورة مغلقة: اضغط «إعادة فتح الدورة» في الأعلى للتعديل', 'Round is closed: reopen it to edit')) + '</p>' : '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-tab" data-t="in">+ ' + h(T('إضافة متبرع / مساهم وتعديل المبالغ', 'Add contributor / edit amounts')) + '</button><button class="btn pri" data-act="tk-tab" data-t="out">+ ' + h(T('إضافة مستفيد وتعديل المبالغ', 'Add beneficiary / edit amounts')) + '</button></div>') + '<div class="sub" style="margin:4px 2px">' + h(T('مساهمون ', 'Contributors ') + sums0(r).nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + sums0(r).nOut + (sums0(r).extT ? ' · ' + T('منها مساهمات خارجية ', 'external ') + money(sums0(r).extD, r.currency) : '')) + '</div>';
+      body = stmt(r) + (r.closed ? '<p class="pill">' + h(T('الدورة مغلقة: اضغط «إعادة فتح الدورة» في الأعلى للتعديل', 'Round is closed: reopen it to edit')) + '</p>' : '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tkx-tab" data-t="in">+ ' + h(T('إضافة متبرع / مساهم وتعديل المبالغ', 'Add contributor / edit amounts')) + '</button><button class="btn pri" data-act="tkx-tab" data-t="out">+ ' + h(T('إضافة مستفيد وتعديل المبالغ', 'Add beneficiary / edit amounts')) + '</button></div>') + '<div class="sub" style="margin:4px 2px">' + h(T('مساهمون ', 'Contributors ') + sums0(r).nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + sums0(r).nOut + (sums0(r).extT ? ' · ' + T('منها مساهمات خارجية ', 'external ') + money(sums0(r).extD, r.currency) : '')) + '</div>';
     }
     return head + body;
   }
@@ -324,7 +324,7 @@
     'tk-prej': function (el) { var id = Number(el.dataset.id); guard(async function () { var r = await sb().rpc('tk_pending_reject', { p_id: id }); if (r.error) throw r.error; await load(); }); },
     'tk-pdel': function (el) { var id = Number(el.dataset.id); guard(async function () { var r = await sb().rpc('tk_pending_delete', { p_id: id }); if (r.error) throw r.error; K.pend = K.pend.filter(function (x) { return x.id !== id; }); }); },
     'tk-sel': function (el) { var id = Number(el.dataset.id); if (K.sel !== id) { K.sel = id; K.tab = 'sum'; } redraw(); },
-    'tk-tab': function (el) { K.tab = el.dataset.t || 'sum'; redraw(); },
+    'tkx-tab': function (el) { K.tab = el.dataset.t || 'sum'; redraw(); },
     'tk-set': function () { K.setOpen = !K.setOpen; redraw(); },
     'tk-show': function (el) { var id = Number(el.dataset.id), r = K.rounds.filter(function (x) { return x.id === id; })[0]; if (!r) return; var nv = !r.show_status; guard(async function () { var u = await sb().from('tk_rounds').update({ show_status: nv }).eq('id', id); if (u.error) throw u.error; r.show_status = nv; K.ok = r.show_status ? T('نُشر التوزيع: يرى كل مستفيد نصيبه ويؤكد استلامه', 'Distribution published') : T('أُخفي التوزيع عن المستفيدين', 'Hidden'); }); },
     'tk-rep': function (el) { var id = Number(el.dataset.id); K.rep = K.rep === id ? null : id; redraw(); },
@@ -393,7 +393,7 @@
   };
   window.EXTRA_ACT = Object.assign(window.EXTRA_ACT || {}, ACTS);
   document.addEventListener('change', function (e) {
-    var t = e.target, k = t && t.dataset && t.dataset.tk; if (!k) return;
+    var t = e.target, k = t && t.dataset && t.dataset.tkx; if (!k) return;
     var id = Number(t.dataset.id), it = K.items.filter(function (x) { return x.id === id; })[0]; if (!it) return;
     if (k === 'amt') { var v = Math.max(0, num(t.value)); guard(async function () { var u = await sb().from('tk_items').update({ amount: v }).eq('id', id); if (u.error) throw u.error; it.amount = v; }); }
     else if (k === 'done') { var on = !!t.checked; guard(async function () { var u = await sb().from('tk_items').update({ done: on, done_at: on ? today() : null }).eq('id', id); if (u.error) throw u.error; it.done = on; it.done_at = on ? today() : null; }); }
