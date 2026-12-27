@@ -16,10 +16,11 @@
   function money(n, c) { return (Math.round(num(n) * 100) / 100).toLocaleString('en', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + (CUR[c] || CUR.ILS); }
   var K = { pend: [], pay: '', on: false, rounds: [], items: [], emps: [], sel: null, form: false, loaded: false, busy: false, err: '', ok: '' };
 
-  window.takafulOn = function () { return isMain() && (K.on || !hasProj()); };
-  window.takafulGo = function () { K.on = true; K.sel = null; };
-  window.takafulEnsure = function () { if (!K.loaded && !K.busy) load(); };
-  function redraw() { if (typeof window.projDraw === 'function') window.projDraw(); }
+  /* «التكافل» صفحة مستقلة (زرّها الخاص في القائمة) وليست جزءاً من المشاريع الخارجية */
+  window.tkView = function () { return '<div id="tk-root"></div>'; };
+  window.tkMount = function () { draw(); if (!K.loaded && !K.busy) load(); };
+  function draw() { var r = $q('#tk-root'); if (!r) return; r.innerHTML = isMain() ? window.takafulHtml() : '<div class="card"><div class="empty">' + h(T('هذه الصفحة للمدير الرئيسي فقط', 'Main admin only')) + '</div></div>'; }
+  function redraw() { draw(); }
   async function load() {
     if (!isMain() || !sb()) return;
     K.busy = true; K.err = ''; redraw();
@@ -37,10 +38,11 @@
   }
   async function guard(fn) { try { K.err = ''; K.ok = ''; await fn(); } catch (e) { K.err = (e && e.message) || String(e); } K.busy = false; redraw(); }
 
-  /* الدورة التالية = أقرب دورة بتاريخ أحدث (ثم رقم أكبر عند التساوي) */
-  function nextRound(r) {
-    return K.rounds.filter(function (x) { return x.id !== r.id && (String(x.round_date) > String(r.round_date) || (String(x.round_date) === String(r.round_date) && x.id > r.id)); })
-      .sort(function (a, b) { return String(a.round_date) < String(b.round_date) ? -1 : String(a.round_date) > String(b.round_date) ? 1 : a.id - b.id; })[0] || null;
+  /* الدورة السابقة = أقرب دورة أقدم بنفس العملة (حسب التاريخ ثم الرقم). الرصيد السابق يُرحَّل منها تلقائياً. */
+  function before(x, r) { return String(x.round_date) < String(r.round_date) || (String(x.round_date) === String(r.round_date) && x.id < r.id); }
+  function prevRound(r) {
+    return K.rounds.filter(function (x) { return x.id !== r.id && x.currency === r.currency && before(x, r); })
+      .sort(function (a, b) { return String(a.round_date) < String(b.round_date) ? 1 : String(a.round_date) > String(b.round_date) ? -1 : b.id - a.id; })[0] || null;
   }
   /* رقم الشهر: من عنوان الدورة أولاً (أكتوبر/تشرين الأول/شهر 10…)، وإلا من تاريخها. تاريخ الدورة الافتراضي هو يوم إنشائها فقد يختلف عن شهرها الفعلي */
   var MONTHS = [['تشرين الأول', 10], ['تشرين الثاني', 11], ['كانون الأول', 12], ['كانون الثاني', 1], ['أكتوبر', 10], ['اكتوبر', 10], ['نوفمبر', 11], ['ديسمبر', 12], ['يناير', 1], ['فبراير', 2], ['مارس', 3], ['أبريل', 4], ['ابريل', 4], ['مايو', 5], ['يونيو', 6], ['يوليو', 7], ['أغسطس', 8], ['اغسطس', 8], ['سبتمبر', 9], ['شباط', 2], ['آذار', 3], ['نيسان', 4], ['أيار', 5], ['حزيران', 6], ['تموز', 7], ['أيلول', 9], ['october', 10], ['november', 11], ['december', 12], ['january', 1], ['february', 2], ['march', 3], ['april', 4], ['may', 5], ['june', 6], ['july', 7], ['august', 8], ['september', 9]];
@@ -52,17 +54,35 @@
     if (m && +m[1] >= 1 && +m[1] <= 12) return +m[1];
     return f.round_date ? new Date(f.round_date).getMonth() + 1 : 0;
   }
+  function rnd(v) { return Math.round(num(v) * 100) / 100; }
+  function monthLab(f) { var m = monthOf(f); return (m ? T('شهر ', 'Month ') + m + ' — ' : '') + (f.title || ''); }
+  /* تفصيل الرصيد السابق شهراً بشهر (من أقدم دورة مُرحَّلة حتى الدورة السابقة مباشرة) مع الرصيد التراكمي */
+  function chainOf(r) { var ch = [], seen = {}, cur = r, f; while ((f = prevRound(cur)) && !seen[f.id]) { seen[f.id] = 1; ch.push(f); cur = f; } return ch.reverse(); }   /* الأقدم أولاً */
+  /* الرصيد السابق تلقائي دائماً = رصيد الدورة السابقة (مع كل ما قبلها). أقدم دورة تُؤخذ مما أُدخل يدوياً فيها إن وُجد. */
+  function effCarry(r) { var ch = chainOf(r), run = ch.length ? rnd(ch[0].carry) : rnd(r.carry); ch.forEach(function (x) { var sx = sumsRaw(x); run = rnd(run + sx.inD - sx.outD); }); return run; }
+  function carryParts(r) {
+    var chain = chainOf(r), parts = [], run = 0;
+    if (chain.length && num(chain[0].carry)) { run = rnd(chain[0].carry); parts.push({ label: T('رصيد افتتاحي قبل ', 'Opening balance before ') + monthLab(chain[0]), amt: run, cum: run }); }
+    chain.forEach(function (x) { var sx = sumsRaw(x), net = rnd(sx.inD - sx.outD); run = rnd(run + net); parts.push({ label: monthLab(x), amt: net, cum: run }); });
+    if (!chain.length && num(r.carry)) parts.push({ label: T('رصيد افتتاحي مُدخَل يدوياً', 'Opening balance (manual)'), amt: rnd(r.carry), cum: rnd(r.carry) });
+    return { parts: parts, total: run || (!chain.length ? rnd(r.carry) : 0), months: chain.map(function (x) { return monthOf(x); }).filter(Boolean) };
+  }
   function carryLabel(r) {
-    var f = K.rounds.filter(function (x) { return x.id === r.carry_from; })[0], m = monthOf(f);
-    return m ? T('رصيد سابق عن شهر ' + m, 'Previous balance from month ' + m) : T('رصيد سابق', 'Previous balance') + (f ? ' (' + f.title + ')' : '');
+    var cp = carryParts(r);
+    if (!cp.parts.length) return T('الرصيد السابق: 0', 'Previous balance: 0');
+    return T('الرصيد السابق', 'Previous balance') + (cp.months.length ? ' (' + T('الشهور: ', 'months: ') + cp.months.join('، ') + ')' : '');
+  }
+  function cpRow(label, sub, val, bold, bg, cur) {
+    return '<div class="row"' + (bg ? ' style="background:' + bg + '"' : '') + '><div class="main"><div class="t"' + (bold ? '' : ' style="font-weight:500"') + '>' + h(label) + '</div>' + (sub ? '<div class="sub">' + h(sub) + '</div>' : '') + '</div>' +
+      '<div class="act"><input type="text" disabled style="width:110px' + (bold ? ';font-weight:700' : '') + '" value="' + h(money(val, cur)) + '"> <span class="ck" style="visibility:hidden"><input type="checkbox" disabled> ' + h(T('استُلم', 'Received')) + '</span> <button class="btn sm bad" style="visibility:hidden" tabindex="-1" disabled>' + h(T('حذف', 'Delete')) + '</button></div></div>';
   }
   function carryRow(r) {
-    var c = num(r.carry); if (!c) return '';
-    return '<div class="row" style="background:rgba(11,138,151,.08)"><div class="main"><div class="t">' + h(carryLabel(r)) + ' <span class="pill ok">' + h(T('مرحَّل', 'Carried')) + '</span></div></div>' +
-      '<div class="act"><input type="text" disabled style="width:110px" value="' + h(money(c, r.currency)) + '" title="' + h(T('الرصيد السابق', 'Previous balance')) + '"> <span class="ck" style="visibility:hidden"><input type="checkbox" disabled> ' + h(T('استُلم', 'Received')) + '</span> <button class="btn sm bad" style="visibility:hidden" tabindex="-1" disabled>' + h(T('حذف', 'Delete')) + '</button></div></div>';
+    var cp = carryParts(r), c = r.currency, bg = 'rgba(11,138,151,.08)';
+    var head = cpRow(carryLabel(r), cp.total ? '' : (cp.parts.length ? T('مجموع الشهور السابقة = 0', 'Previous months net to 0') : T('لا رصيد مُرحَّل من شهور سابقة', 'Nothing carried from earlier months')), cp.total, true, bg, c);
+    return head + cp.parts.map(function (x) { return cpRow('   ↳ ' + x.label, T('الرصيد التراكمي: ', 'Running balance: ') + money(x.cum, c), x.amt, false, bg, c); }).join('');
   }
   function totalRow(r) {
-    var c = num(r.carry), s = sums(r); if (!c) return '';
+    var s = sums(r), c = s.carry;
     return '<div class="row" style="border-top:2px solid var(--accent,#0b8a97)"><div class="main"><div class="t">' + h(T('المجموع: المساهمات المستلَمة + الرصيد السابق', 'Total: received + previous balance')) + '</div>' + (s.inT > s.inD + 0.0001 ? '<div class="sub">' + h(T('مع احتساب التعهّدات غير المستلَمة: ', 'Including pending pledges: ') + money(s.inT + c, r.currency)) + '</div>' : '') + '</div><div class="act"><input type="text" disabled style="width:110px;font-weight:700" value="' + h(money(s.inD + c, r.currency)) + '"> <span class="ck" style="visibility:hidden"><input type="checkbox" disabled> ' + h(T('استُلم', 'Received')) + '</span> <button class="btn sm bad" style="visibility:hidden" tabindex="-1" disabled>' + h(T('حذف', 'Delete')) + '</button></div></div>';
   }
   /* ── التقرير الشامل: مدخلات ومخرجات ورصيد نهائي (عرض + Excel + Word) ── */
@@ -73,7 +93,7 @@
       r: r, s: s, c: c,
       ins: its.filter(function (x) { return x.kind === 'in'; }).map(function (x) { return { kind: kindOf(x), name: x.person, amt: num(x.amount), done: !!x.done, at: x.done_at || '' }; }),
       outs: its.filter(function (x) { return x.kind === 'out'; }).map(function (x) { return { name: x.person, amt: num(x.amount), done: !!x.done, at: x.done_at || '' }; }),
-      carryLabel: num(r.carry) ? carryLabel(r) : '', totalIn: s.inD + s.carry
+      carryLabel: carryLabel(r), carryParts: carryParts(r).parts, totalIn: s.inD + s.carry
     };
   }
   function repHtml(r, word) {
@@ -81,11 +101,12 @@
     var th = function (a) { return '<tr>' + a.map(function (x) { return '<th style="background:#0b8a97;color:#fff;padding:6px 8px;border:1px solid #999;text-align:right">' + h(x) + '</th>'; }).join('') + '</tr>'; };
     var td = function (a, st) { return '<tr' + (st ? ' style="' + st + '"' : '') + '>' + a.map(function (x) { return '<td style="padding:5px 8px;border:1px solid #bbb;text-align:right">' + x + '</td>'; }).join('') + '</tr>'; };
     var tbl = function (body) { return '<table style="width:100%;border-collapse:collapse;margin:6px 0;font-size:' + (word ? '11' : '13') + 'pt">' + body + '</table>'; };
-    var inRows = (d.carryLabel ? td([h(T('رصيد سابق', 'Previous')), h(d.carryLabel), m(d.s.carry), h(T('مرحَّل', 'Carried')), ''], 'background:#e8f5f6') : '') +
+    var inRows = td([h(T('رصيد سابق', 'Previous')), h(d.carryLabel), m(d.s.carry), h(T('مرحَّل', 'Carried')), ''], 'background:#e8f5f6;font-weight:bold') +
+      d.carryParts.map(function (x) { return td(['', h('↳ ' + x.label + ' (' + T('تراكمي: ', 'running: ') + money(x.cum, c) + ')'), m(x.amt), '', ''], 'background:#f3fafb'); }).join('') +
       d.ins.map(function (x) { return td([h(x.kind), h(x.name), m(x.amt), h(x.done ? T('مستلَم', 'Received') : T('لم يُستلم', 'Pending')), h(x.at)]); }).join('');
     var outRows = d.outs.map(function (x) { return td([h(x.name), m(x.amt), h(x.done ? T('مصروف', 'Paid') : T('لم يُصرف', 'Pending')), h(x.at)]); }).join('');
     var sm = [[T('تعهّدات المساهمين', 'Pledged'), d.s.inT], [T('المستلَم فعلاً', 'Received'), d.s.inD]];
-    if (d.s.carry) sm.push([T('الرصيد السابق', 'Previous balance'), d.s.carry], [T('مجموع المدخلات (المستلَم + الرصيد السابق)', 'Total inputs (received + previous)'), d.totalIn]);
+    sm.push([T('الرصيد السابق', 'Previous balance'), d.s.carry], [T('مجموع المدخلات (المستلَم + الرصيد السابق)', 'Total inputs (received + previous)'), d.totalIn]);
     sm.push([T('المخصّص للمستفيدين', 'Allocated'), d.s.outT], [T('المصروف فعلاً', 'Paid out'), d.s.outD], [T('الرصيد النهائي', 'FINAL BALANCE'), d.s.bal]);
     return '<div dir="rtl" style="font-family:Arial,Tahoma,sans-serif;direction:rtl">' +
       '<h2 style="text-align:center;margin:4px 0">' + h(T('تقرير التكافل', 'Takaful report')) + ' — ' + h(r.title) + '</h2><p style="text-align:center;margin:2px 0">' + h(T('التاريخ: ', 'Date: ')) + h(r.round_date) + ' · ' + h(T('العملة: ', 'Currency: ')) + h(c) + '</p>' +
@@ -95,16 +116,18 @@
   }
   function dlBlob(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
   function repName(r, ext) { return 'takaful-report-' + String(r.round_date || '') + '-' + String(r.title || '').slice(0, 30).replace(/[\\/:*?"<>|\s]+/g, '-') + '.' + ext; }
-  function sums(r) {
+  function sumsRaw(r) { var t = sums0(r); return t; }
+  function sums(r) { var s = sums0(r); s.carry = effCarry(r); s.bal = s.carry + s.inD - s.outD; return s; }
+  function sums0(r) {
     var it = K.items.filter(function (x) { return x.round_id === r.id; }), s = { inT: 0, inD: 0, outT: 0, outD: 0, nIn: 0, nOut: 0, extT: 0, extD: 0 };
     it.forEach(function (x) { if (x.kind === 'in') { s.nIn++; s.inT += num(x.amount); if (x.done) s.inD += num(x.amount); if (x.ext) { s.extT += num(x.amount); if (x.done) s.extD += num(x.amount); } } else { s.nOut++; s.outT += num(x.amount); if (x.done) s.outD += num(x.amount); } });
-    s.carry = num(r.carry); s.bal = s.carry + s.inD - s.outD; return s;
+    s.carry = 0; s.bal = s.inD - s.outD; return s;
   }
   function box(label, value, cls) { return '<div class="card" style="flex:1;min-width:140px;padding:10px 12px"><div class="sub">' + h(label) + '</div><div style="font-size:18px;font-weight:700" class="' + (cls || '') + '">' + h(value) + '</div></div>'; }
   function summary(r) {
     var s = sums(r), c = r.currency;
     return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' + box(T('تعهّدات المساهمين', 'Pledged'), money(s.inT, c)) + box(T('المستلَم فعلاً', 'Received'), money(s.inD, c)) + (s.extT ? box(T('منها مساهمات خارجية', 'of which external'), money(s.extT, c)) : '') + box(T('المخصّص للمستفيدين', 'Allocated'), money(s.outT, c)) + box(T('المصروف فعلاً', 'Paid out'), money(s.outD, c)) +
-      (s.carry ? box(T('رصيد سابق', 'Previous balance') + (function () { var f = K.rounds.filter(function (x) { return x.id === r.carry_from; })[0]; var mm = monthOf(f); return mm ? ' (' + T('شهر ', 'month ') + mm + ')' : (f ? ' (' + f.title + ')' : ''); })(), money(s.carry, c)) : '') + box(T('الرصيد بيدك', 'Balance on hand'), money(s.bal, c), s.bal < 0 ? 'ex-late' : '') + '</div>' +
+      box(T('رصيد سابق', 'Previous balance') + (function () { var ms = carryParts(r).months; return ms.length ? ' (' + T('الشهور ', 'months ') + ms.join('، ') + ')' : ''; })(), money(s.carry, c)) + box(T('الرصيد بيدك', 'Balance on hand'), money(s.bal, c), s.bal < 0 ? 'ex-late' : '') + '</div>' +
       (s.outT > s.inT + 0.0001 ? '<p class="pill warn">' + h(T('تنبيه: المخصّص للمستفيدين أكبر من تعهّدات المساهمين.', 'Allocated exceeds pledged.')) + '</p>' : '');
   }
   function itemRow(x, c) {
@@ -145,7 +168,6 @@
     return summary(r) + (K.rep === r.id ? '<div class="card" style="margin:8px 0;overflow-x:auto"><div class="tabs"><button class="btn sm pri" data-act="tk-repx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm pri" data-act="tk-repw" data-id="' + r.id + '">⬇ Word</button> <button class="btn sm" data-act="tk-repp">🖨 ' + h(T('طباعة', 'Print')) + '</button></div>' + repHtml(r, false) + '</div>' : '') +
       '<div class="tabs"><button class="btn sm' + (r.accepting ? ' pri' : '') + '" data-act="tk-accept" data-id="' + r.id + '">' + h(r.accepting ? '📣 ' + T('باب التبرع مفتوح للموظفين (اضغط للإغلاق)', 'Pledging open (click to close)') : '🔒 ' + T('فتح باب التبرع للموظفين', 'Open pledging to staff')) + '</button> <button class="btn sm' + (r.show_status ? ' pri' : '') + '" data-act="tk-show" data-id="' + r.id + '">' + h(r.show_status ? '👁 ' + T('التوزيع منشور للمستفيدين (اضغط للإخفاء)', 'Distribution published (click to hide)') : '🙈 ' + T('نشر التوزيع للمستفيدين', 'Publish distribution to beneficiaries')) + '</button> ' +
       '<button class="btn sm" data-act="tk-rep" data-id="' + r.id + '">📄 ' + h(K.rep === r.id ? T('إخفاء التقرير', 'Hide report') : T('تقرير شامل', 'Full report')) + '</button> ' +
-      (function () { var nx = nextRound(r); return '<button class="btn sm pri" data-act="tk-push" data-id="' + r.id + '">' + h(nx && nx.carry_from === r.id ? T('تحديث الترحيل إلى ', 'Refresh carry to ') : T('ترحيل الرصيد إلى ', 'Carry balance to ')) + h(nx ? nx.title : T('الدورة التالية', 'next round')) + '</button> '; })() + (num(r.carry) ? '<button class="btn sm bad" data-act="tk-carry0" data-id="' + r.id + '">' + h(T('إلغاء الرصيد السابق', 'Clear previous balance')) + '</button> ' : '') +
       '<button class="btn sm" data-act="tk-lock" data-id="' + r.id + '">' + h(r.closed ? T('إعادة فتح الدورة', 'Reopen') : T('إغلاق الدورة', 'Close round')) + '</button> <button class="btn sm" data-act="tk-xlsx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm bad" data-act="tk-delround" data-id="' + r.id + '" data-confirm="1">' + h(T('حذف الدورة', 'Delete round')) + '</button></div>' +
       '<p class="sub">' + h(T('عند فتح باب التبرع يظهر زر «التكافل» للموظفين فيتعهّد كل واحد بمبلغه ويرى رسالة الشكر وبيانات التحويل. وعند نشر التوزيع يرى كل مستفيد نصيبه الذي حددته أنت وإجمالي المتبرَّع به ويؤكد استلامه، ولا يرى أحد بيانات غيره.', 'Open pledging so staff can pledge from the Takaful button; publish the distribution so beneficiaries see their share and confirm receipt.')) + '</p>' +
       pubBox(r) + pendBox(r) +
@@ -163,13 +185,13 @@
   }
   window.takafulHtml = function () {
     var form = K.form ? '<div class="card" style="margin:8px 0"><b>' + h(T('دورة تكافل جديدة', 'New round')) + '</b><div class="form"><label>' + h(T('العنوان *', 'Title *')) + '<input id="tkf-title" placeholder="' + h(T('مثال: تكافل شهر نوفمبر', 'e.g. November')) + '"></label>' +
-      '<label>' + h(T('التاريخ', 'Date')) + '<input id="tkf-date" type="date" value="' + today() + '"></label><label>' + h(T('ترحيل الرصيد من دورة سابقة', 'Carry balance from')) + '<select id="tkf-carry"><option value="">' + h(T('— بلا ترحيل —', '— none —')) + '</option>' + K.rounds.slice().sort(function (a, b) { return String(b.round_date) < String(a.round_date) ? -1 : 1; }).map(function (p, i) { return '<option value="' + p.id + '"' + (i === 0 ? ' selected' : '') + '>' + h(p.title + ' — ' + money(sums(p).bal, p.currency)) + '</option>'; }).join('') + '</select></label><label>' + h(T('العملة', 'Currency')) + '<select id="tkf-cur">' + Object.keys(CUR).map(function (k) { return '<option value="' + k + '">' + CUR[k] + ' ' + k + '</option>'; }).join('') + '</select></label>' +
+      '<label>' + h(T('التاريخ', 'Date')) + '<input id="tkf-date" type="date" value="' + today() + '"></label><div class="sub" style="grid-column:1/-1">' + h(T('🔁 يُرحَّل الرصيد السابق تلقائياً من الدورة التي قبلها (بنفس العملة) مع كل ما سبق.', 'Previous balance is carried automatically from the preceding round (same currency).')) + '</div><label>' + h(T('العملة', 'Currency')) + '<select id="tkf-cur">' + Object.keys(CUR).map(function (k) { return '<option value="' + k + '">' + CUR[k] + ' ' + k + '</option>'; }).join('') + '</select></label>' +
       '<label style="grid-column:1/-1">' + h(T('ملاحظة', 'Note')) + '<input id="tkf-note"></label></div><div class="tabs"><button class="btn pri" data-act="tk-save"' + (K.busy ? ' disabled' : '') + '>' + h(T('حفظ', 'Save')) + '</button><button class="btn" data-act="tk-cancel">' + h(T('إلغاء', 'Cancel')) + '</button></div></div>' : '';
     return '<header class="top"><h1>🤝 ' + h(T('التكافل', 'Takaful')) + '</h1></header>' +
       '<p class="sub">' + h(T('تدوين داخلي فقط لتجنب الأخطاء، والتطبيق لا يحوّل أموالاً. المال يُحوَّل خارج التطبيق وتدوّن أنت استلامه وصرفه هنا.', 'Internal record only; the app does not move money.')) + '</p>' +
       (K.err ? '<p class="pill bad">' + h(K.err) + '</p>' : '') + (K.ok ? '<p class="pill ok">' + h(K.ok) + '</p>' : '') +
       '<div class="card" style="margin:8px 0"><b>' + h(T('بيانات استلام التبرعات (تظهر للمتبرع)', 'Where donors send money')) + '</b><label>' + h(T('رقم جوال باي أو الآيبان وأي تعليمات', 'Jawwal Pay number or IBAN and instructions')) + '<textarea id="tk-pay" class="cm-ta" maxlength="600" style="direction:rtl;font-family:inherit">' + h(K.pay) + '</textarea></label><div class="tabs"><button class="btn sm pri" data-act="tk-paysave">' + h(T('حفظ', 'Save')) + '</button></div></div>' +
-      '<div class="tabs" style="margin:8px 0">' + (hasProj() ? '<button class="btn" data-act="tk-back">← ' + h(T('المشاريع', 'Projects')) + '</button>' : '') + '<button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة', 'New round')) + '</button></div>' + form +
+      '<div class="tabs" style="margin:8px 0">' + '<button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة', 'New round')) + '</button></div>' + form +
       (K.busy && !K.loaded ? '<div class="empty">…</div>' : (K.rounds.map(roundCard).join('') || '<div class="card"><div class="empty">' + h(T('لا دورات بعد. أنشئ أول دورة.', 'No rounds yet.')) + '</div></div>'));
   };
 
@@ -178,15 +200,12 @@
     return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = res; sc.onerror = function () { rej(new Error(T('تعذّر تحميل مكتبة Excel (تحقق من الاتصال)', 'Could not load Excel library'))); }; document.head.appendChild(sc); });
   }
   var ACTS = {
-    'tk-open': function () { K.on = true; K.sel = null; redraw(); load(); },
-    'tk-back': function () { K.on = false; redraw(); },
     'tk-new': function () { K.form = true; redraw(); },
     'tk-cancel': function () { K.form = false; redraw(); },
     'tk-save': function () {
       var title = val('tkf-title').trim(); if (!title) { K.err = T('اكتب عنوان الدورة', 'Enter a title'); redraw(); return; }
-      var cf = Number(val('tkf-carry')) || null, src = cf ? K.rounds.filter(function (x) { return x.id === cf; })[0] : null, cur0 = val('tkf-cur') || 'ILS';
-      if (src && src.currency !== cur0) { K.err = T('عملة الدورة السابقة مختلفة، اختر نفس العملة أو بلا ترحيل', 'Currency differs from the source round'); redraw(); return; }
-      var ins = { title: title, round_date: val('tkf-date') || today(), currency: cur0, note: val('tkf-note').trim() || null }; if (src) { ins.carry = Math.round(sums(src).bal * 100) / 100; ins.carry_from = src.id; }
+      var cur0 = val('tkf-cur') || 'ILS';
+      var ins = { title: title, round_date: val('tkf-date') || today(), currency: cur0, note: val('tkf-note').trim() || null };
       guard(async function () { var r = await sb().from('tk_rounds').insert(ins).select(); if (r.error) throw r.error; K.form = false; await load(); if (K.rounds[0]) K.sel = K.rounds[0].id; });
     },
     'tk-paysave': function () { var v = val('tk-pay').trim() || null; guard(async function () { var r = await sb().from('tk_settings').upsert({ id: 1, pay_info: v }); if (r.error) throw r.error; K.pay = v || ''; K.ok = T('حُفظت بيانات الاستلام', 'Saved'); }); },
@@ -215,7 +234,7 @@
         await loadXlsx(); var X = window.XLSX, d = repData(r), s = d.s, wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
         var aoa = [[T('تقرير التكافل', 'Takaful report'), r.title], [T('التاريخ', 'Date'), r.round_date], [T('العملة', 'Currency'), r.currency], [],
           [T('أولاً: المدخلات (المساهمون)', '1. Inputs')], [T('النوع', 'Type'), T('الاسم', 'Name'), T('المبلغ', 'Amount'), T('الحالة', 'Status'), T('تاريخ الاستلام', 'Date')]];
-        if (d.carryLabel) aoa.push([T('رصيد سابق', 'Previous'), d.carryLabel, s.carry, T('مرحَّل', 'Carried'), '']);
+        aoa.push([T('رصيد سابق', 'Previous'), d.carryLabel, s.carry, T('مرحَّل', 'Carried'), '']); d.carryParts.forEach(function (x) { aoa.push(['', '   ↳ ' + x.label + ' (' + T('تراكمي: ', 'running: ') + x.cum + ')', x.amt, '', '']); });
         d.ins.forEach(function (x) { aoa.push([x.kind, x.name, x.amt, x.done ? T('مستلَم', 'Received') : T('لم يُستلم', 'Pending'), x.at]); });
         aoa.push([T('مجموع المدخلات (المستلَم + الرصيد السابق)', 'Total inputs'), '', d.totalIn], [],
           [T('ثانياً: المخرجات (المستفيدون)', '2. Outputs')], [T('الاسم', 'Name'), T('المبلغ', 'Amount'), T('الحالة', 'Status'), T('تاريخ الصرف', 'Date')]);
@@ -225,18 +244,6 @@
         var ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 38 }, { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 16 }]; X.utils.book_append_sheet(wb, ws, T('التقرير', 'Report'));
         dlBlob(repName(r, 'xlsx'), new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }));
       });
-    },
-    'tk-push': function (el) {
-      var id = Number(el.dataset.id), r = K.rounds.filter(function (x) { return x.id === id; })[0]; if (!r) return;
-      var nx = nextRound(r);
-      if (!nx) { K.err = T('لا توجد دورة تالية. أنشئ دورة الشهر التالي أولاً ثم رحّل.', 'No later round. Create the next round first.'); redraw(); return; }
-      if (nx.currency !== r.currency) { K.err = T('عملة الدورة التالية مختلفة', 'Next round has a different currency'); redraw(); return; }
-      var amt = Math.round(sums(r).bal * 100) / 100;
-      guard(async function () { var u = await sb().from('tk_rounds').update({ carry: amt, carry_from: id }).eq('id', nx.id); if (u.error) throw u.error; nx.carry = amt; nx.carry_from = id; K.ok = T('رُحِّل رصيد «' + r.title + '» (' + money(amt, r.currency) + ') إلى «' + nx.title + '» كرصيد سابق.', 'Carried ' + money(amt, r.currency) + ' to ' + nx.title); });
-    },
-    'tk-carry0': function (el) {
-      var id = Number(el.dataset.id), r = K.rounds.filter(function (x) { return x.id === id; })[0]; if (!r) return;
-      guard(async function () { var u = await sb().from('tk_rounds').update({ carry: 0, carry_from: null }).eq('id', id); if (u.error) throw u.error; r.carry = 0; r.carry_from = null; });
     },
     'tk-lock': function (el) { var id = Number(el.dataset.id), r = K.rounds.filter(function (x) { return x.id === id; })[0]; if (!r) return; var nc = !r.closed; guard(async function () { var u = await sb().from('tk_rounds').update({ closed: nc }).eq('id', id); if (u.error) throw u.error; r.closed = nc; }); },
     'tk-delround': function (el) { var id = Number(el.dataset.id); guard(async function () { var d = await sb().from('tk_rounds').delete().eq('id', id); if (d.error) throw d.error; K.sel = null; K.rounds = K.rounds.filter(function (x) { return x.id !== id; }); K.items = K.items.filter(function (x) { return x.round_id !== id; }); }); },
@@ -268,6 +275,7 @@
         var aoa = [[r.title, r.round_date, r.currency], [], [T('النوع', 'Type'), T('الاسم', 'Name'), T('المبلغ', 'Amount'), T('الحالة', 'Status')]];
         its.filter(function (x) { return x.kind === 'in'; }).forEach(function (x) { aoa.push([x.ext ? (x.ext === 'course' ? T('مساهمة خارجية: رسوم دورة', 'External: course') : T('مساهمة خارجية: تبرع', 'External: donation')) : T('مساهم', 'Contributor'), x.person, num(x.amount), x.done ? T('مستلَم', 'Received') : T('لم يُستلم', 'Pending')]); });
         its.filter(function (x) { return x.kind === 'out'; }).forEach(function (x) { aoa.push([T('مستفيد', 'Beneficiary'), x.person, num(x.amount), x.done ? T('مصروف', 'Paid') : T('لم يُصرف', 'Pending')]); });
+        carryParts(r).parts.forEach(function (x) { aoa.push([T('رصيد سابق (تفصيل)', 'Previous (detail)'), x.label, x.amt, T('تراكمي: ', 'running: ') + x.cum]); });
         aoa.push([], [T('تعهّدات المساهمين', 'Pledged'), '', s.inT], [T('المستلَم', 'Received'), '', s.inD], [T('المخصّص للمستفيدين', 'Allocated'), '', s.outT], [T('المصروف', 'Paid out'), '', s.outD], [T('رصيد سابق (مرحَّل من دورة سابقة)', 'Previous balance'), '', s.carry], [T('الرصيد', 'Balance'), '', s.bal]);
         var wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(aoa), 'takaful'); window.XLSX.writeFile(wb, 'takaful-' + r.round_date + '.xlsx');
       });

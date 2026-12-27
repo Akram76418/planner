@@ -497,7 +497,7 @@
       if (!q || opts.length < 2) { toast_(T('اكتب السؤال وخيارين على الأقل', 'Write a question and at least two options')); return; }
       guard(async function () { await rpc('comm_poll_update', { p_id: Number(el.dataset.id), p_question: q, p_options: opts }); ST.polls.edit = null; await loadPolls(); toast_(T('تم الحفظ', 'Saved')); });
     },
-    'tk-go': function () { if (window.takafulGo) window.takafulGo(); var n = document.querySelector('#side [data-v=proj]'); if (n) n.click(); },
+    'tk-go': function () { var n = document.querySelector('#side [data-v=tk]'); if (n) n.click(); },
     'tk-pledge': function (el) {
       var id = Number(el.dataset.id), v = Number(val('tkp-' + id)); if (!(v > 0)) { toast_(T('أدخل مبلغاً صحيحاً', 'Enter a valid amount')); return; }
       guard(async function () { await rpc('tk_pledge', { p_round: id, p_amount: v }); await loadTk(); toast_(T('شكراً لك، سُجّل تبرعك', 'Recorded')); });
