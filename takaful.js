@@ -27,7 +27,7 @@
     try {
       var r = await sb().from('tk_rounds').select('*').order('round_date', { ascending: false }).order('id', { ascending: false }).limit(500); if (r.error) throw r.error;
       var i = await sb().from('tk_items').select('*').order('id', { ascending: true }).limit(20000); if (i.error) throw i.error;
-      K.rounds = (r.data || []).slice().sort(function (a, b) { return String(a.round_date) < String(b.round_date) ? 1 : String(a.round_date) > String(b.round_date) ? -1 : b.id - a.id; }); K.items = i.data || [];
+      K.rounds = (r.data || []).slice().sort(function (a, b) { return cmpR(b, a); }); K.items = i.data || [];
       try { var pe = await sb().from('tk_pending').select('*').order('id', { ascending: false }).limit(1000); K.pend = pe.error ? [] : (pe.data || []); } catch (e4) { K.pend = []; }
       try { var st = await sb().from('tk_settings').select('*').limit(1); if (!st.error && st.data && st.data[0]) K.pay = st.data[0].pay_info || ''; } catch (e3) {}
       var e = await sb().from('external_projects').select('id,full_name,employee_number,has_project').order('full_name', { ascending: true }).limit(2000);
@@ -39,10 +39,18 @@
   async function guard(fn) { try { K.err = ''; K.ok = ''; await fn(); } catch (e) { K.err = (e && e.message) || String(e); } K.busy = false; redraw(); }
 
   /* الدورة السابقة = أقرب دورة أقدم بنفس العملة (حسب التاريخ ثم الرقم). الرصيد السابق يُرحَّل منها تلقائياً. */
-  function before(x, r) { return String(x.round_date) < String(r.round_date) || (String(x.round_date) === String(r.round_date) && x.id < r.id); }
+  /* ترتيب الدورات حسب «شهرها» (من العنوان أولاً) لا حسب يوم إنشائها: قد تُنشأ دورة أكتوبر في ديسمبر فيكون تاريخها بعد نوفمبر */
+  function rkey(r) {
+    var dt = r.round_date ? new Date(r.round_date) : null, dy = dt ? dt.getFullYear() : 0, dm = dt ? dt.getMonth() + 1 : 0, m = monthOf(r) || dm;
+    var ty = String(r.title || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).match(/(?:^|[^\d])(20\d\d)(?!\d)/), y = ty ? +ty[1] : dy;
+    if (!ty && dm) { if (m - dm > 6) y -= 1; else if (dm - m > 6) y += 1; }
+    return y * 100 + m;
+  }
+  function cmpR(a, b) { var ka = rkey(a), kb = rkey(b); if (ka !== kb) return ka - kb; if (String(a.round_date) !== String(b.round_date)) return String(a.round_date) < String(b.round_date) ? -1 : 1; return a.id - b.id; }   /* الأقدم أولاً */
+  function before(x, r) { return cmpR(x, r) < 0; }
   function prevRound(r) {
     return K.rounds.filter(function (x) { return x.id !== r.id && x.currency === r.currency && before(x, r); })
-      .sort(function (a, b) { return String(a.round_date) < String(b.round_date) ? 1 : String(a.round_date) > String(b.round_date) ? -1 : b.id - a.id; })[0] || null;
+      .sort(function (a, b) { return cmpR(b, a); })[0] || null;
   }
   /* رقم الشهر: من عنوان الدورة أولاً (أكتوبر/تشرين الأول/شهر 10…)، وإلا من تاريخها. تاريخ الدورة الافتراضي هو يوم إنشائها فقد يختلف عن شهرها الفعلي */
   var MONTHS = [['تشرين الأول', 10], ['تشرين الثاني', 11], ['كانون الأول', 12], ['كانون الثاني', 1], ['أكتوبر', 10], ['اكتوبر', 10], ['نوفمبر', 11], ['ديسمبر', 12], ['يناير', 1], ['فبراير', 2], ['مارس', 3], ['أبريل', 4], ['ابريل', 4], ['مايو', 5], ['يونيو', 6], ['يوليو', 7], ['أغسطس', 8], ['اغسطس', 8], ['سبتمبر', 9], ['شباط', 2], ['آذار', 3], ['نيسان', 4], ['أيار', 5], ['حزيران', 6], ['تموز', 7], ['أيلول', 9], ['october', 10], ['november', 11], ['december', 12], ['january', 1], ['february', 2], ['march', 3], ['april', 4], ['may', 5], ['june', 6], ['july', 7], ['august', 8], ['september', 9]];
@@ -223,7 +231,7 @@
     } else if (K.tab === 'rep') {
       body = '<div class="card" style="margin:8px 0;overflow-x:auto"><div class="tabs"><button class="btn sm pri" data-act="tk-repx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm pri" data-act="tk-repw" data-id="' + r.id + '">⬇ Word</button> <button class="btn sm" data-act="tk-repp">🖨 ' + h(T('طباعة', 'Print')) + '</button></div>' + repHtml(r, false) + '</div>';
     } else {
-      body = stmt(r) + '<div class="sub" style="margin:4px 2px">' + h(T('مساهمون ', 'Contributors ') + sums0(r).nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + sums0(r).nOut + (sums0(r).extT ? ' · ' + T('منها مساهمات خارجية ', 'external ') + money(sums0(r).extD, r.currency) : '')) + '</div>';
+      body = stmt(r) + (r.closed ? '<p class="pill">' + h(T('الدورة مغلقة: اضغط «إعادة فتح الدورة» في الأعلى للتعديل', 'Round is closed: reopen it to edit')) + '</p>' : '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-tab" data-t="in">+ ' + h(T('إضافة متبرع / مساهم وتعديل المبالغ', 'Add contributor / edit amounts')) + '</button><button class="btn pri" data-act="tk-tab" data-t="out">+ ' + h(T('إضافة مستفيد وتعديل المبالغ', 'Add beneficiary / edit amounts')) + '</button></div>') + '<div class="sub" style="margin:4px 2px">' + h(T('مساهمون ', 'Contributors ') + sums0(r).nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + sums0(r).nOut + (sums0(r).extT ? ' · ' + T('منها مساهمات خارجية ', 'external ') + money(sums0(r).extD, r.currency) : '')) + '</div>';
     }
     return head + body;
   }
