@@ -14,7 +14,7 @@
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var CUR = { ILS: '₪', USD: '$', JOD: 'د.أ', EUR: '€' };
   function money(n, c) { return (Math.round(num(n) * 100) / 100).toLocaleString('en', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + (CUR[c] || CUR.ILS); }
-  var K = { tab: 'sum', setOpen: false, pend: [], pay: '', on: false, rounds: [], items: [], emps: [], sel: null, form: false, loaded: false, busy: false, err: '', ok: '' };
+  var K = { led: false, ledKind: 'in', ledAll: false, ledCur: '', tab: 'sum', setOpen: false, pend: [], pay: '', on: false, rounds: [], items: [], emps: [], sel: null, form: false, loaded: false, busy: false, err: '', ok: '' };
 
   /* «التكافل» صفحة مستقلة (زرّها الخاص في القائمة) وليست جزءاً من المشاريع الخارجية */
   window.tkView = function () { return '<div id="tk-root"></div>'; };
@@ -230,15 +230,49 @@
   function payBox() {
     return '<div class="card" style="margin:8px 0"><b>' + h(T('بيانات استلام التبرعات (تظهر للمتبرع)', 'Where donors send money')) + '</b><label>' + h(T('رقم جوال باي أو الآيبان وأي تعليمات', 'Jawwal Pay number or IBAN and instructions')) + '<textarea id="tk-pay" class="cm-ta" maxlength="600" style="direction:rtl;font-family:inherit">' + h(K.pay) + '</textarea></label><div class="tabs"><button class="btn sm pri" data-act="tk-paysave">' + h(T('حفظ', 'Save')) + '</button></div></div>';
   }
+  /* ───── كشف الدفعات: كل متبرع (أو كل مستفيد) × كل الدورات + المجموع، مع تصدير Excel لكل فئة ───── */
+  function ledCur() { var cs = []; K.rounds.forEach(function (r) { if (cs.indexOf(r.currency) < 0) cs.push(r.currency); }); return { list: cs, cur: cs.indexOf(K.ledCur) >= 0 ? K.ledCur : (cs[0] || 'ILS') }; }
+  function ledData(kind) {
+    var cur = ledCur().cur, rounds = K.rounds.filter(function (r) { return r.currency === cur; }).slice().reverse(), ids = {}, map = {}, rows = [], colT = {}, det = [], grand = 0;
+    rounds.forEach(function (r) { ids[r.id] = r; colT[r.id] = 0; });
+    K.items.forEach(function (x) {
+      if (x.kind !== kind || !ids[x.round_id]) return; if (!K.ledAll && !x.done) return;
+      var key = (x.emp || '') + '|' + x.person, o = map[key]; if (!o) { o = map[key] = { name: x.person, emp: x.emp || '', by: {}, total: 0, ext: false }; rows.push(o); }
+      var a = num(x.amount); if (x.ext) o.ext = true; o.by[x.round_id] = (o.by[x.round_id] || 0) + a; o.total += a; colT[x.round_id] += a; grand += a;
+      det.push({ r: ids[x.round_id], x: x });
+    });
+    rows.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+    return { cur: cur, rounds: rounds, rows: rows, colT: colT, grand: grand, det: det };
+  }
+  function ledView() {
+    var kind = K.ledKind, d = ledData(kind), lc = ledCur(), isIn = kind === 'in', c = d.cur;
+    var th = function (x) { return '<th style="padding:6px 8px;text-align:start;white-space:nowrap;background:rgba(11,138,151,.12)">' + h(x) + '</th>'; };
+    var td = function (x, st) { return '<td style="padding:6px 8px;white-space:nowrap;' + (st || '') + '">' + x + '</td>'; };
+    var body = d.rows.map(function (o) {
+      return '<tr>' + td(h(o.name) + (o.ext ? ' <span class="pill">' + h(T('خارجي', 'External')) + '</span>' : '')) + d.rounds.map(function (r) { return td(o.by[r.id] ? h(money(o.by[r.id], c)) : '<span class="sub">—</span>'); }).join('') + td(h(money(o.total, c)), 'font-weight:800') + '</tr>';
+    }).join('');
+    var foot = '<tr style="background:rgba(11,138,151,.12);font-weight:800">' + td(h(T('المجموع', 'Total'))) + d.rounds.map(function (r) { return td(h(money(d.colT[r.id], c))); }).join('') + td(h(money(d.grand, c))) + '</tr>';
+    var lbl = isIn ? T('المتبرعون', 'Donors') : T('المستفيدون', 'Beneficiaries');
+    return '<div class="tabs" style="margin:8px 0"><button class="btn" data-act="tk-ledx">← ' + h(T('رجوع للتكافل', 'Back to Takaful')) + '</button></div>' +
+      '<div class="card" style="margin:8px 0"><b>📒 ' + h(T('كشف الدفعات لكل الدورات', 'Payments statement across all rounds')) + '</b>' +
+      '<div class="tabs" style="margin:8px 0"><button class="btn sm' + (isIn ? ' pri' : '') + '" data-act="tk-ledk" data-k="in">👥 ' + h(T('المتبرعون', 'Donors')) + '</button><button class="btn sm' + (!isIn ? ' pri' : '') + '" data-act="tk-ledk" data-k="out">🎁 ' + h(T('المستفيدون', 'Beneficiaries')) + '</button>' +
+      '<button class="btn sm' + (K.ledAll ? ' pri' : '') + '" data-act="tk-ledall">' + h(K.ledAll ? T('يشمل غير المستلَم/غير المصروف (اضغط للاقتصار على الفعلي)', 'Including pending (tap for actual only)') : T('الفعلي فقط: ' + (isIn ? 'المستلَم' : 'المصروف') + ' (اضغط لتضمين المُعلّق)', 'Actual only (tap to include pending)')) + '</button>' +
+      (lc.list.length > 1 ? lc.list.map(function (k) { return '<button class="btn sm' + (k === lc.cur ? ' pri' : '') + '" data-act="tk-ledc" data-c="' + k + '">' + h(CUR[k] + ' ' + k) + '</button>'; }).join('') : '') + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' + box(isIn ? T('إجمالي ما استُلم من المتبرعين', 'Total from donors') : T('إجمالي ما صُرف للمستفيدين', 'Total paid to beneficiaries'), money(d.grand, c)) + box(T('عدد الأسماء', 'Names'), String(d.rows.length)) + box(T('عدد الدورات', 'Rounds'), String(d.rounds.length)) + '</div>' +
+      (d.rows.length ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr>' + th(T('الاسم', 'Name')) + d.rounds.map(function (r) { return th(r.title); }).join('') + th(T('المجموع', 'Total')) + '</tr>' + body + foot + '</table></div>' : '<div class="empty">' + h(T('لا دفعات مسجّلة بعد.', 'No payments yet.')) + '</div>') +
+      '<div class="tabs" style="margin-top:10px"><button class="btn pri" data-act="tk-ledxl" data-k="in">⬇ Excel — ' + h(T('المتبرعون', 'Donors')) + '</button><button class="btn pri" data-act="tk-ledxl" data-k="out">⬇ Excel — ' + h(T('المستفيدون', 'Beneficiaries')) + '</button></div>' +
+      '<p class="sub">' + h(T('الأعمدة هي الدورات (الأقدم أولاً) وتُحسب الدفعات الفعلية فقط ما لم تختر تضمين المُعلّق. التصدير يحتوي ورقتين: الكشف الإجمالي وتفصيل كل دفعة.', 'Columns are rounds (oldest first). Excel has two sheets: statement and per-payment detail.')) + '</p></div>';
+  }
   window.takafulHtml = function () {
     if (K.sel == null || !byId(K.sel)) K.sel = K.rounds[0] ? K.rounds[0].id : null;
+    if (K.led && K.loaded) return '<header class="top"><h1>🤝 ' + h(T('التكافل', 'Takaful')) + '</h1></header>' + (K.err ? '<p class="pill bad">' + h(K.err) + '</p>' : '') + ledView();
     var form = K.form ? '<div class="card" style="margin:8px 0"><b>' + h(T('دورة تكافل جديدة', 'New round')) + '</b><div class="form"><label>' + h(T('العنوان *', 'Title *')) + '<input id="tkf-title" placeholder="' + h(T('مثال: تكافل شهر نوفمبر', 'e.g. November')) + '"></label>' +
       '<label>' + h(T('التاريخ', 'Date')) + '<input id="tkf-date" type="date" value="' + today() + '"></label><div class="sub" style="grid-column:1/-1">' + h(T('🔁 يُرحَّل الرصيد السابق تلقائياً من الدورة التي قبلها (بنفس العملة) مع كل ما سبق.', 'Previous balance is carried automatically from the preceding round (same currency).')) + '</div><label>' + h(T('العملة', 'Currency')) + '<select id="tkf-cur">' + Object.keys(CUR).map(function (k) { return '<option value="' + k + '">' + CUR[k] + ' ' + k + '</option>'; }).join('') + '</select></label>' +
       '<label style="grid-column:1/-1">' + h(T('ملاحظة', 'Note')) + '<input id="tkf-note"></label></div><div class="tabs"><button class="btn pri" data-act="tk-save"' + (K.busy ? ' disabled' : '') + '>' + h(T('حفظ', 'Save')) + '</button><button class="btn" data-act="tk-cancel">' + h(T('إلغاء', 'Cancel')) + '</button></div></div>' : '';
     return '<header class="top"><h1>🤝 ' + h(T('التكافل', 'Takaful')) + '</h1></header>' +
       '<p class="sub">' + h(T('تدوين داخلي فقط لتجنب الأخطاء، والتطبيق لا يحوّل أموالاً. المال يُحوَّل خارج التطبيق وتدوّن أنت استلامه وصرفه هنا.', 'Internal record only; the app does not move money.')) + '</p>' +
       (K.err ? '<p class="pill bad">' + h(K.err) + '</p>' : '') + (K.ok ? '<p class="pill ok">' + h(K.ok) + '</p>' : '') +
-      (K.busy && !K.loaded ? '<div class="empty">…</div>' : (K.rounds.length ? overview() + '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة (شهر جديد)', 'New round (new month)')) + '</button><button class="btn sm' + (K.setOpen ? ' pri' : '') + '" data-act="tk-set">⚙ ' + h(T('بيانات استلام التبرعات', 'Payment details')) + '</button></div>' + form + (K.setOpen ? payBox() : '') + timeline() + (byId(K.sel) ? detail(byId(K.sel)) : '')
+      (K.busy && !K.loaded ? '<div class="empty">…</div>' : (K.rounds.length ? overview() + '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة (شهر جديد)', 'New round (new month)')) + '</button><button class="btn" data-act="tk-led">📒 ' + h(T('كشف الدفعات (المتبرعون / المستفيدون)', 'Payments statement')) + '</button><button class="btn sm' + (K.setOpen ? ' pri' : '') + '" data-act="tk-set">⚙ ' + h(T('بيانات استلام التبرعات', 'Payment details')) + '</button></div>' + form + (K.setOpen ? payBox() : '') + timeline() + (byId(K.sel) ? detail(byId(K.sel)) : '')
         : '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة', 'New round')) + '</button><button class="btn sm" data-act="tk-set">⚙ ' + h(T('بيانات استلام التبرعات', 'Payment details')) + '</button></div>' + form + (K.setOpen ? payBox() : '') + '<div class="card"><div class="empty">' + h(T('لا دورات بعد. أنشئ أول دورة.', 'No rounds yet.')) + '</div></div>'));
   };
 
@@ -247,6 +281,25 @@
     return new Promise(function (res, rej) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = res; sc.onerror = function () { rej(new Error(T('تعذّر تحميل مكتبة Excel (تحقق من الاتصال)', 'Could not load Excel library'))); }; document.head.appendChild(sc); });
   }
   var ACTS = {
+    'tk-led': function () { K.led = true; redraw(); },
+    'tk-ledx': function () { K.led = false; redraw(); },
+    'tk-ledk': function (el) { K.ledKind = el.dataset.k === 'out' ? 'out' : 'in'; redraw(); },
+    'tk-ledall': function () { K.ledAll = !K.ledAll; redraw(); },
+    'tk-ledc': function (el) { K.ledCur = el.dataset.c; redraw(); },
+    'tk-ledxl': function (el) {
+      var kind = el.dataset.k === 'out' ? 'out' : 'in';
+      guard(async function () {
+        await loadXlsx(); var d = ledData(kind), isIn = kind === 'in', lbl = isIn ? T('المتبرعون', 'Donors') : T('المستفيدون', 'Beneficiaries');
+        var aoa = [[T('كشف دفعات ', 'Payments statement — ') + lbl, d.cur, K.ledAll ? T('يشمل المُعلّق', 'incl. pending') : (isIn ? T('المستلَم فعلاً', 'received only') : T('المصروف فعلاً', 'paid only'))], [], [T('الاسم', 'Name'), T('النوع', 'Type')].concat(d.rounds.map(function (r) { return r.title + ' (' + r.round_date + ')'; }), [T('المجموع', 'Total')])];
+        d.rows.forEach(function (o) { aoa.push([o.name, isIn ? (o.ext ? T('خارجي', 'External') : T('مساهم', 'Contributor')) : T('مستفيد', 'Beneficiary')].concat(d.rounds.map(function (r) { return o.by[r.id] || 0; }), [Math.round(o.total * 100) / 100])); });
+        aoa.push([T('المجموع', 'Total'), ''].concat(d.rounds.map(function (r) { return Math.round(d.colT[r.id] * 100) / 100; }), [Math.round(d.grand * 100) / 100]));
+        var det = [[T('الدورة', 'Round'), T('التاريخ', 'Date'), T('الاسم', 'Name'), T('المبلغ', 'Amount'), T('الحالة', 'Status'), T('النوع', 'Type')]];
+        d.det.forEach(function (e) { var x = e.x; det.push([e.r.title, e.r.round_date, x.person, num(x.amount), x.done ? (isIn ? T('مستلَم', 'Received') : T('مصروف', 'Paid')) : (isIn ? T('لم يُستلم', 'Pending') : T('لم يُصرف', 'Pending')), isIn ? (x.ext ? (x.ext === 'course' ? T('رسوم دورة', 'Course fees') : T('تبرع خارجي', 'External donation')) : T('مساهم', 'Contributor')) : T('مستفيد', 'Beneficiary')]); });
+        var X = window.XLSX, wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+        X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), isIn ? 'donors' : 'beneficiaries'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(det), 'detail');
+        X.writeFile(wb, 'takaful-' + (isIn ? 'donors' : 'beneficiaries') + '-' + today() + '.xlsx');
+      });
+    },
     'tk-new': function () { K.form = true; redraw(); },
     'tk-cancel': function () { K.form = false; redraw(); },
     'tk-save': function () {
