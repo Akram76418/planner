@@ -14,7 +14,7 @@
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   var CUR = { ILS: '₪', USD: '$', JOD: 'د.أ', EUR: '€' };
   function money(n, c) { return (Math.round(num(n) * 100) / 100).toLocaleString('en', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + (CUR[c] || CUR.ILS); }
-  var K = { pend: [], pay: '', on: false, rounds: [], items: [], emps: [], sel: null, form: false, loaded: false, busy: false, err: '', ok: '' };
+  var K = { tab: 'sum', setOpen: false, pend: [], pay: '', on: false, rounds: [], items: [], emps: [], sel: null, form: false, loaded: false, busy: false, err: '', ok: '' };
 
   /* «التكافل» صفحة مستقلة (زرّها الخاص في القائمة) وليست جزءاً من المشاريع الخارجية */
   window.tkView = function () { return '<div id="tk-root"></div>'; };
@@ -27,7 +27,7 @@
     try {
       var r = await sb().from('tk_rounds').select('*').order('round_date', { ascending: false }).order('id', { ascending: false }).limit(500); if (r.error) throw r.error;
       var i = await sb().from('tk_items').select('*').order('id', { ascending: true }).limit(20000); if (i.error) throw i.error;
-      K.rounds = r.data || []; K.items = i.data || [];
+      K.rounds = (r.data || []).slice().sort(function (a, b) { return String(a.round_date) < String(b.round_date) ? 1 : String(a.round_date) > String(b.round_date) ? -1 : b.id - a.id; }); K.items = i.data || [];
       try { var pe = await sb().from('tk_pending').select('*').order('id', { ascending: false }).limit(1000); K.pend = pe.error ? [] : (pe.data || []); } catch (e4) { K.pend = []; }
       try { var st = await sb().from('tk_settings').select('*').limit(1); if (!st.error && st.data && st.data[0]) K.pay = st.data[0].pay_info || ''; } catch (e3) {}
       var e = await sb().from('external_projects').select('id,full_name,employee_number,has_project').order('full_name', { ascending: true }).limit(2000);
@@ -163,36 +163,83 @@
       '<label>' + h(T('المبلغ', 'Amount')) + '<input id="tk-a-' + kind + '" type="number" step="0.01" min="0" inputmode="decimal"></label>' +
       '<div style="align-self:end"><button class="btn pri" data-act="tk-add" data-r="' + r.id + '" data-k="' + kind + '">+ ' + h(T('إضافة', 'Add')) + '</button> <button class="btn sm" data-act="tk-addall" data-r="' + r.id + '" data-k="' + kind + '">' + h(kind === 'in' ? T('إضافة كل أصحاب المشاريع', 'Add all with projects') : T('إضافة كل من بلا مشروع', 'Add all without projects')) + '</button></div></div>';
   }
+  /* ───── واجهة التكافل: ملخص عام + جدول الأشهر (الرصيد ينتقل من شهر لآخر) + تبويبات للدورة المختارة ───── */
+  function byId(id) { return K.rounds.filter(function (x) { return x.id === id; })[0] || null; }
+  function pendN(r) { return K.pend.filter(function (x) { return x.round_id === r.id && x.status === 'pending'; }).length; }
+  function negCls(v) { return v < 0 ? 'ex-late' : ''; }
+  function overview() {
+    var curs = []; K.rounds.forEach(function (r) { if (curs.indexOf(r.currency) < 0) curs.push(r.currency); });
+    return curs.map(function (c) {
+      var rs = K.rounds.filter(function (r) { return r.currency === c; }), last = rs[0], tin = 0, tout = 0;
+      rs.forEach(function (r) { var x = sums0(r); tin += x.inD; tout += x.outD; });
+      var cur = sums(last);
+      return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">' +
+        '<div class="card" style="flex:2;min-width:200px;padding:12px 14px;border:2px solid var(--accent,#0b8a97)"><div class="sub">' + h(T('الرصيد الحالي بيدك', 'Balance on hand now')) + ' — ' + h(last.title) + '</div><div style="font-size:26px;font-weight:800" class="' + negCls(cur.bal) + '">' + h(money(cur.bal, c)) + '</div></div>' +
+        box(T('إجمالي المستلَم (كل الأشهر)', 'Total received'), money(tin, c)) + box(T('إجمالي المصروف (كل الأشهر)', 'Total paid'), money(tout, c)) + '</div>';
+    }).join('');
+  }
+  function timeline() {
+    if (!K.rounds.length) return '';
+    var th = function (x) { return '<th style="padding:6px 8px;text-align:start;white-space:nowrap;background:rgba(11,138,151,.12)">' + h(x) + '</th>'; };
+    var rows = K.rounds.map(function (r) {
+      var s = sums(r), c = r.currency, on = K.sel === r.id, n = pendN(r);
+      return '<tr data-act="tk-sel" data-id="' + r.id + '" style="cursor:pointer;' + (on ? 'background:rgba(11,138,151,.16);font-weight:700' : '') + '">' +
+        '<td style="padding:7px 8px">' + (on ? '▶ ' : '') + h(r.title) + (r.closed ? ' 🔒' : '') + (n ? ' <span class="pill warn">🔔 ' + n + '</span>' : '') + '<div class="sub">' + h(r.round_date) + '</div></td>' +
+        '<td style="padding:7px 8px;white-space:nowrap">' + h(money(s.carry, c)) + '</td><td style="padding:7px 8px;white-space:nowrap">+ ' + h(money(s.inD, c)) + '</td><td style="padding:7px 8px;white-space:nowrap">− ' + h(money(s.outD, c)) + '</td>' +
+        '<td style="padding:7px 8px;white-space:nowrap;font-weight:800" class="' + negCls(s.bal) + '">= ' + h(money(s.bal, c)) + '</td></tr>';
+    }).join('');
+    return '<div class="card" style="margin:8px 0"><b>' + h(T('الأشهر والرصيد المُرحَّل', 'Months and carried balance')) + '</b><div class="sub">' + h(T('الرصيد = الرصيد السابق + المستلَم − المصروف، ثم ينتقل تلقائياً إلى الشهر التالي. اضغط على أي شهر لفتحه.', 'Balance = previous + received − paid, carried automatically to the next month. Tap a month to open it.')) + '</div>' +
+      '<div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr>' + th(T('الشهر', 'Month')) + th(T('السابق', 'Previous')) + th(T('المستلَم', 'Received')) + th(T('المصروف', 'Paid')) + th(T('الرصيد', 'Balance')) + '</tr>' + rows + '</table></div></div>';
+  }
+  function tabBar(r) {
+    var n = pendN(r), tabs = [['sum', '📊 ' + T('الملخص', 'Summary')], ['in', '👥 ' + T('المساهمون', 'Contributors')], ['out', '🎁 ' + T('المستفيدون', 'Beneficiaries')], ['don', '📣 ' + T('التبرع والنشر', 'Pledging') + (n ? ' 🔔' + n : '')], ['rep', '📄 ' + T('التقرير', 'Report')]];
+    return '<div class="tabs" style="margin:6px 0;flex-wrap:wrap">' + tabs.map(function (t) { return '<button class="btn sm' + (K.tab === t[0] ? ' pri' : '') + '" data-act="tk-tab" data-t="' + t[0] + '">' + h(t[1]) + '</button>'; }).join('') + '</div>';
+  }
+  function stmt(r) {
+    var s = sums(r), c = r.currency, cp = carryParts(r);
+    var ln = function (label, v, st, sub) { return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-bottom:1px dashed rgba(128,128,128,.3);' + (st || '') + '"><div>' + h(label) + (sub ? '<div class="sub">' + h(sub) + '</div>' : '') + '</div><div style="white-space:nowrap">' + h(v) + '</div></div>'; };
+    var prev = ln(carryLabel(r), money(s.carry, c), 'font-weight:700', cp.parts.length ? '' : T('لا رصيد مُرحَّل من شهور سابقة', 'Nothing carried from earlier months')) +
+      cp.parts.map(function (x) { return ln('↳ ' + x.label, money(x.amt, c), 'padding-inline-start:16px;font-size:13px;opacity:.9', T('الرصيد التراكمي: ', 'Running balance: ') + money(x.cum, c)); }).join('');
+    return '<div class="card" style="margin:8px 0"><b>' + h(T('كيف حُسب الرصيد؟', 'How is the balance calculated?')) + '</b>' + prev +
+      ln('+ ' + T('المستلَم فعلاً هذا الشهر', 'Received this month'), money(s.inD, c), '', s.inT > s.inD + 0.0001 ? T('تعهّدات لم تُستلم بعد: ', 'Pledged, not yet received: ') + money(s.inT - s.inD, c) : '') +
+      ln('− ' + T('المصروف فعلاً هذا الشهر', 'Paid this month'), money(s.outD, c), '', s.outT > s.outD + 0.0001 ? T('مخصّص ولم يُصرف بعد: ', 'Allocated, not yet paid: ') + money(s.outT - s.outD, c) : '') +
+      ln('= ' + T('الرصيد بيدك', 'Balance on hand'), money(s.bal, c), 'font-weight:800;font-size:17px;border-bottom:0') + '</div>' +
+      (s.outT > s.inT + 0.0001 ? '<p class="pill warn">' + h(T('تنبيه: المخصّص للمستفيدين أكبر من تعهّدات المساهمين.', 'Allocated exceeds pledged.')) + '</p>' : '');
+  }
   function detail(r) {
     var its = K.items.filter(function (x) { return x.round_id === r.id; }), ins = its.filter(function (x) { return x.kind === 'in' && !x.ext; }), exts = its.filter(function (x) { return x.kind === 'in' && x.ext; }), outs = its.filter(function (x) { return x.kind === 'out'; });
-    return summary(r) + (K.rep === r.id ? '<div class="card" style="margin:8px 0;overflow-x:auto"><div class="tabs"><button class="btn sm pri" data-act="tk-repx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm pri" data-act="tk-repw" data-id="' + r.id + '">⬇ Word</button> <button class="btn sm" data-act="tk-repp">🖨 ' + h(T('طباعة', 'Print')) + '</button></div>' + repHtml(r, false) + '</div>' : '') +
-      '<div class="tabs"><button class="btn sm' + (r.accepting ? ' pri' : '') + '" data-act="tk-accept" data-id="' + r.id + '">' + h(r.accepting ? '📣 ' + T('باب التبرع مفتوح للموظفين (اضغط للإغلاق)', 'Pledging open (click to close)') : '🔒 ' + T('فتح باب التبرع للموظفين', 'Open pledging to staff')) + '</button> <button class="btn sm' + (r.show_status ? ' pri' : '') + '" data-act="tk-show" data-id="' + r.id + '">' + h(r.show_status ? '👁 ' + T('التوزيع منشور للمستفيدين (اضغط للإخفاء)', 'Distribution published (click to hide)') : '🙈 ' + T('نشر التوزيع للمستفيدين', 'Publish distribution to beneficiaries')) + '</button> ' +
-      '<button class="btn sm" data-act="tk-rep" data-id="' + r.id + '">📄 ' + h(K.rep === r.id ? T('إخفاء التقرير', 'Hide report') : T('تقرير شامل', 'Full report')) + '</button> ' +
-      '<button class="btn sm" data-act="tk-lock" data-id="' + r.id + '">' + h(r.closed ? T('إعادة فتح الدورة', 'Reopen') : T('إغلاق الدورة', 'Close round')) + '</button> <button class="btn sm" data-act="tk-xlsx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm bad" data-act="tk-delround" data-id="' + r.id + '" data-confirm="1">' + h(T('حذف الدورة', 'Delete round')) + '</button></div>' +
-      '<p class="sub">' + h(T('عند فتح باب التبرع يظهر زر «التكافل» للموظفين فيتعهّد كل واحد بمبلغه ويرى رسالة الشكر وبيانات التحويل. وعند نشر التوزيع يرى كل مستفيد نصيبه الذي حددته أنت وإجمالي المتبرَّع به ويؤكد استلامه، ولا يرى أحد بيانات غيره.', 'Open pledging so staff can pledge from the Takaful button; publish the distribution so beneficiaries see their share and confirm receipt.')) + '</p>' +
-      pubBox(r) + pendBox(r) +
-      '<h3>' + h(T('المساهمون (موظفو المشاريع)', 'Contributors')) + ' <span class="pill">' + ins.length + '</span></h3><div class="list">' + (carryRow(r) + ins.map(function (x) { return itemRow(x, r.currency); }).join('') + totalRow(r) || '<div class="empty">—</div>') + '</div>' + (r.closed ? '' : addBox(r, 'in')) +
-      '<h3>' + h(T('مساهمات خارجية (تبرعات، دورات تدريبية)', 'External contributions (donations, training courses)')) + ' <span class="pill">' + exts.length + '</span></h3><div class="list">' + (exts.map(function (x) { return itemRow(x, r.currency); }).join('') || '<div class="empty">—</div>') + '</div>' +
-      (r.closed ? '' : '<div class="form" style="margin-top:8px"><label>' + h(T('النوع', 'Type')) + '<select id="tk-xt"><option value="donation">' + h(T('تبرع خارجي', 'External donation')) + '</option><option value="course">' + h(T('رسوم دورة تدريبية', 'Training course fees')) + '</option></select></label><label>' + h(T('الجهة أو البيان *', 'Source / description *')) + '<input id="tk-xn" maxlength="120" placeholder="' + h(T('مثال: تبرع فاعل خير، دورة الإسعافات الأولية', 'e.g. donor, first-aid course')) + '"></label><label>' + h(T('المبلغ', 'Amount')) + '<input id="tk-xa" type="number" step="0.01" min="0" inputmode="decimal"></label><div style="align-self:end"><button class="btn pri" data-act="tk-addext" data-r="' + r.id + '">+ ' + h(T('إضافة مساهمة خارجية', 'Add external')) + '</button></div></div>') +
-      '<h3>' + h(T('المستفيدون (زملاء بلا مشروع)', 'Beneficiaries')) + ' <span class="pill">' + outs.length + '</span></h3><div class="list">' + (outs.map(function (x) { return itemRow(x, r.currency); }).join('') || '<div class="empty">—</div>') + '</div>' + (r.closed ? '' : addBox(r, 'out'));
+    var head = '<div class="card" style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b style="font-size:17px">' + h(r.title) + '</b> <span class="sub">' + h(r.round_date) + '</span>' + (r.closed ? ' <span class="pill">' + h(T('مغلقة', 'Closed')) + '</span>' : '') + '</div>' +
+      '<div class="tabs"><button class="btn sm" data-act="tk-lock" data-id="' + r.id + '">' + h(r.closed ? T('إعادة فتح الدورة', 'Reopen') : T('إغلاق الدورة', 'Close round')) + '</button> <button class="btn sm bad" data-act="tk-delround" data-id="' + r.id + '" data-confirm="1">' + h(T('حذف', 'Delete')) + '</button></div></div>' + (r.note ? '<div class="sub">' + h(r.note) + '</div>' : '') + tabBar(r) + '</div>';
+    var body = '';
+    if (K.tab === 'in') {
+      body = '<h3>' + h(T('المساهمون (موظفو المشاريع)', 'Contributors')) + ' <span class="pill">' + ins.length + '</span></h3><div class="list">' + (ins.map(function (x) { return itemRow(x, r.currency); }).join('') || '<div class="empty">—</div>') + '</div>' + (r.closed ? '' : addBox(r, 'in')) +
+        '<h3>' + h(T('مساهمات خارجية (تبرعات، دورات تدريبية)', 'External contributions (donations, training courses)')) + ' <span class="pill">' + exts.length + '</span></h3><div class="list">' + (exts.map(function (x) { return itemRow(x, r.currency); }).join('') || '<div class="empty">—</div>') + '</div>' +
+        (r.closed ? '' : '<div class="form" style="margin-top:8px"><label>' + h(T('النوع', 'Type')) + '<select id="tk-xt"><option value="donation">' + h(T('تبرع خارجي', 'External donation')) + '</option><option value="course">' + h(T('رسوم دورة تدريبية', 'Training course fees')) + '</option></select></label><label>' + h(T('الجهة أو البيان *', 'Source / description *')) + '<input id="tk-xn" maxlength="120" placeholder="' + h(T('مثال: تبرع فاعل خير، دورة الإسعافات الأولية', 'e.g. donor, first-aid course')) + '"></label><label>' + h(T('المبلغ', 'Amount')) + '<input id="tk-xa" type="number" step="0.01" min="0" inputmode="decimal"></label><div style="align-self:end"><button class="btn pri" data-act="tk-addext" data-r="' + r.id + '">+ ' + h(T('إضافة مساهمة خارجية', 'Add external')) + '</button></div></div>');
+    } else if (K.tab === 'out') {
+      body = '<h3>' + h(T('المستفيدون (زملاء بلا مشروع)', 'Beneficiaries')) + ' <span class="pill">' + outs.length + '</span></h3><div class="list">' + (outs.map(function (x) { return itemRow(x, r.currency); }).join('') || '<div class="empty">—</div>') + '</div>' + (r.closed ? '' : addBox(r, 'out'));
+    } else if (K.tab === 'don') {
+      body = '<div class="tabs" style="margin:8px 0"><button class="btn sm' + (r.accepting ? ' pri' : '') + '" data-act="tk-accept" data-id="' + r.id + '">' + h(r.accepting ? '📣 ' + T('باب التبرع مفتوح للموظفين (اضغط للإغلاق)', 'Pledging open (click to close)') : '🔒 ' + T('فتح باب التبرع للموظفين', 'Open pledging to staff')) + '</button> <button class="btn sm' + (r.show_status ? ' pri' : '') + '" data-act="tk-show" data-id="' + r.id + '">' + h(r.show_status ? '👁 ' + T('التوزيع منشور للمستفيدين (اضغط للإخفاء)', 'Distribution published (click to hide)') : '🙈 ' + T('نشر التوزيع للمستفيدين', 'Publish distribution to beneficiaries')) + '</button></div>' +
+        '<p class="sub">' + h(T('عند فتح باب التبرع يظهر زر «التكافل» للموظفين فيتعهّد كل واحد بمبلغه ويرى رسالة الشكر وبيانات التحويل. وعند نشر التوزيع يرى كل مستفيد نصيبه الذي حددته أنت وإجمالي المتبرَّع به ويؤكد استلامه، ولا يرى أحد بيانات غيره.', 'Open pledging so staff can pledge; publish the distribution so beneficiaries see their share and confirm receipt.')) + '</p>' + pubBox(r) + pendBox(r);
+    } else if (K.tab === 'rep') {
+      body = '<div class="card" style="margin:8px 0;overflow-x:auto"><div class="tabs"><button class="btn sm pri" data-act="tk-repx" data-id="' + r.id + '">⬇ Excel</button> <button class="btn sm pri" data-act="tk-repw" data-id="' + r.id + '">⬇ Word</button> <button class="btn sm" data-act="tk-repp">🖨 ' + h(T('طباعة', 'Print')) + '</button></div>' + repHtml(r, false) + '</div>';
+    } else {
+      body = stmt(r) + '<div class="sub" style="margin:4px 2px">' + h(T('مساهمون ', 'Contributors ') + sums0(r).nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + sums0(r).nOut + (sums0(r).extT ? ' · ' + T('منها مساهمات خارجية ', 'external ') + money(sums0(r).extD, r.currency) : '')) + '</div>';
+    }
+    return head + body;
   }
-  function roundCard(r) {
-    var s = sums(r), open = K.sel === r.id;
-    return '<div class="card" style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b>' + h(r.title) + '</b> <span class="sub">' + h(r.round_date) + '</span>' + (r.closed ? ' <span class="pill">' + h(T('مغلقة', 'Closed')) + '</span>' : '') + (r.show_status ? ' <span class="pill ok">👁</span>' : '') + (function () { var n = K.pend.filter(function (x) { return x.round_id === r.id && x.status === 'pending'; }).length; return n ? ' <span class="pill warn">🔔 ' + n + '</span>' : ''; })() + '</div>' +
-      '<button class="btn sm" data-act="tk-sel" data-id="' + r.id + '">' + h(open ? T('إخفاء التفاصيل', 'Hide') : T('التفاصيل', 'Details')) + '</button></div>' +
-      '<div class="sub">' + h(T('مساهمون ', 'Contributors ') + s.nIn + ' · ' + T('مستفيدون ', 'Beneficiaries ') + s.nOut + ' · ' + T('المستلَم ', 'Received ') + money(s.inD, r.currency) + ' · ' + T('المصروف ', 'Paid ') + money(s.outD, r.currency) + (s.carry ? ' · ' + T('رصيد سابق ', 'Previous ') + money(s.carry, r.currency) : '') + ' · ' + T('الرصيد ', 'Balance ') + money(s.bal, r.currency)) + '</div>' +
-      (r.note ? '<div class="sub">' + h(r.note) + '</div>' : '') + (open ? detail(r) : '') + '</div>';
+  function payBox() {
+    return '<div class="card" style="margin:8px 0"><b>' + h(T('بيانات استلام التبرعات (تظهر للمتبرع)', 'Where donors send money')) + '</b><label>' + h(T('رقم جوال باي أو الآيبان وأي تعليمات', 'Jawwal Pay number or IBAN and instructions')) + '<textarea id="tk-pay" class="cm-ta" maxlength="600" style="direction:rtl;font-family:inherit">' + h(K.pay) + '</textarea></label><div class="tabs"><button class="btn sm pri" data-act="tk-paysave">' + h(T('حفظ', 'Save')) + '</button></div></div>';
   }
   window.takafulHtml = function () {
+    if (K.sel == null || !byId(K.sel)) K.sel = K.rounds[0] ? K.rounds[0].id : null;
     var form = K.form ? '<div class="card" style="margin:8px 0"><b>' + h(T('دورة تكافل جديدة', 'New round')) + '</b><div class="form"><label>' + h(T('العنوان *', 'Title *')) + '<input id="tkf-title" placeholder="' + h(T('مثال: تكافل شهر نوفمبر', 'e.g. November')) + '"></label>' +
       '<label>' + h(T('التاريخ', 'Date')) + '<input id="tkf-date" type="date" value="' + today() + '"></label><div class="sub" style="grid-column:1/-1">' + h(T('🔁 يُرحَّل الرصيد السابق تلقائياً من الدورة التي قبلها (بنفس العملة) مع كل ما سبق.', 'Previous balance is carried automatically from the preceding round (same currency).')) + '</div><label>' + h(T('العملة', 'Currency')) + '<select id="tkf-cur">' + Object.keys(CUR).map(function (k) { return '<option value="' + k + '">' + CUR[k] + ' ' + k + '</option>'; }).join('') + '</select></label>' +
       '<label style="grid-column:1/-1">' + h(T('ملاحظة', 'Note')) + '<input id="tkf-note"></label></div><div class="tabs"><button class="btn pri" data-act="tk-save"' + (K.busy ? ' disabled' : '') + '>' + h(T('حفظ', 'Save')) + '</button><button class="btn" data-act="tk-cancel">' + h(T('إلغاء', 'Cancel')) + '</button></div></div>' : '';
     return '<header class="top"><h1>🤝 ' + h(T('التكافل', 'Takaful')) + '</h1></header>' +
       '<p class="sub">' + h(T('تدوين داخلي فقط لتجنب الأخطاء، والتطبيق لا يحوّل أموالاً. المال يُحوَّل خارج التطبيق وتدوّن أنت استلامه وصرفه هنا.', 'Internal record only; the app does not move money.')) + '</p>' +
       (K.err ? '<p class="pill bad">' + h(K.err) + '</p>' : '') + (K.ok ? '<p class="pill ok">' + h(K.ok) + '</p>' : '') +
-      '<div class="card" style="margin:8px 0"><b>' + h(T('بيانات استلام التبرعات (تظهر للمتبرع)', 'Where donors send money')) + '</b><label>' + h(T('رقم جوال باي أو الآيبان وأي تعليمات', 'Jawwal Pay number or IBAN and instructions')) + '<textarea id="tk-pay" class="cm-ta" maxlength="600" style="direction:rtl;font-family:inherit">' + h(K.pay) + '</textarea></label><div class="tabs"><button class="btn sm pri" data-act="tk-paysave">' + h(T('حفظ', 'Save')) + '</button></div></div>' +
-      '<div class="tabs" style="margin:8px 0">' + '<button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة', 'New round')) + '</button></div>' + form +
-      (K.busy && !K.loaded ? '<div class="empty">…</div>' : (K.rounds.map(roundCard).join('') || '<div class="card"><div class="empty">' + h(T('لا دورات بعد. أنشئ أول دورة.', 'No rounds yet.')) + '</div></div>'));
+      (K.busy && !K.loaded ? '<div class="empty">…</div>' : (K.rounds.length ? overview() + '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة (شهر جديد)', 'New round (new month)')) + '</button><button class="btn sm' + (K.setOpen ? ' pri' : '') + '" data-act="tk-set">⚙ ' + h(T('بيانات استلام التبرعات', 'Payment details')) + '</button></div>' + form + (K.setOpen ? payBox() : '') + timeline() + (byId(K.sel) ? detail(byId(K.sel)) : '')
+        : '<div class="tabs" style="margin:8px 0"><button class="btn pri" data-act="tk-new">+ ' + h(T('دورة جديدة', 'New round')) + '</button><button class="btn sm" data-act="tk-set">⚙ ' + h(T('بيانات استلام التبرعات', 'Payment details')) + '</button></div>' + form + (K.setOpen ? payBox() : '') + '<div class="card"><div class="empty">' + h(T('لا دورات بعد. أنشئ أول دورة.', 'No rounds yet.')) + '</div></div>'));
   };
 
   function loadXlsx() {
@@ -215,11 +262,13 @@
     'tk-pok': function (el) { var id = Number(el.dataset.id), a = num(val('tk-pa-' + id)); if (!(a > 0)) { K.err = T('مبلغ غير صحيح', 'Invalid amount'); redraw(); return; } guard(async function () { var r = await sb().rpc('tk_pending_approve', { p_id: id, p_amount: a }); if (r.error) throw r.error; await load(); K.ok = T('اعتُمدت المساهمة وأُضيفت إلى الإجمالي', 'Approved'); }); },
     'tk-prej': function (el) { var id = Number(el.dataset.id); guard(async function () { var r = await sb().rpc('tk_pending_reject', { p_id: id }); if (r.error) throw r.error; await load(); }); },
     'tk-pdel': function (el) { var id = Number(el.dataset.id); guard(async function () { var r = await sb().rpc('tk_pending_delete', { p_id: id }); if (r.error) throw r.error; K.pend = K.pend.filter(function (x) { return x.id !== id; }); }); },
-    'tk-sel': function (el) { var id = Number(el.dataset.id); K.sel = K.sel === id ? null : id; redraw(); },
+    'tk-sel': function (el) { var id = Number(el.dataset.id); if (K.sel !== id) { K.sel = id; K.tab = 'sum'; } redraw(); },
+    'tk-tab': function (el) { K.tab = el.dataset.t || 'sum'; redraw(); },
+    'tk-set': function () { K.setOpen = !K.setOpen; redraw(); },
     'tk-show': function (el) { var id = Number(el.dataset.id), r = K.rounds.filter(function (x) { return x.id === id; })[0]; if (!r) return; var nv = !r.show_status; guard(async function () { var u = await sb().from('tk_rounds').update({ show_status: nv }).eq('id', id); if (u.error) throw u.error; r.show_status = nv; K.ok = r.show_status ? T('نُشر التوزيع: يرى كل مستفيد نصيبه ويؤكد استلامه', 'Distribution published') : T('أُخفي التوزيع عن المستفيدين', 'Hidden'); }); },
     'tk-rep': function (el) { var id = Number(el.dataset.id); K.rep = K.rep === id ? null : id; redraw(); },
     'tk-repp': function () {
-      var r = K.rounds.filter(function (x) { return x.id === K.rep; })[0]; if (!r) return;
+      var r = K.rounds.filter(function (x) { return x.id === K.sel; })[0]; if (!r) return;
       var w = window.open('', '_blank'); if (!w) { K.err = T('اسمح بالنوافذ المنبثقة للطباعة', 'Allow pop-ups to print'); redraw(); return; }
       w.document.write('<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>' + h(r.title) + '</title><body style="margin:20px">' + repHtml(r, true) + '<script>setTimeout(function(){print()},300)<\/script></body></html>'); w.document.close();
     },
