@@ -349,7 +349,7 @@
         '<div class="list">' + ((A.students || []).map(function (s) { return '<div class="row"><label style="padding-inline-end:8px"><input type="checkbox" data-cm="sel" data-id="' + h(s.id) + '"' + (A.sel[s.id] ? ' checked' : '') + '></label><div class="main"><div class="t">' + h(s.full_name) + '</div><div class="sub">' + h(s.university_id || '') + ' · ' + h(s.major || '') + '</div></div><div class="act"><select data-cm="assign" data-id="' + h(s.id) + '"><option value="">—</option>' + cohOpt(s.cohort_id) + '</select> <button class="btn sm bad" data-act="cm-reset" data-id="' + h(s.id) + '" data-confirm="1" data-confirm-text="اضغط لتأكيد إعادة التعيين">' + h(T('كلمة افتراضية', 'Reset pw')) + '</button></div></div>'; }).join('') || '<div class="empty">' + h(T('اكتب اسماً أو رقماً ثم ابحث', 'Search by name or number')) + '</div>') + '</div>';
     } else if (A.sub === 'report') {
       body = '<p class="sub">' + h(T('النشاط آخر 14 يوماً، والإعلانات آخر 30 يوماً. نسبة القراءة = القراءات ÷ (عدد الإعلانات × أعضاء الشعبة).', 'Activity over 14 days; announcements over 30 days. Read % = reads ÷ (announcements × members).')) + '</p>' +
-        '<div class="tabs"><button class="btn" data-act="cm-backup">💾 ' + h(T('نسخة احتياطية (Excel)', 'Backup (Excel)')) + '</button></div>' +
+        '<div class="tabs"><button class="btn" data-act="cm-backup">💾 ' + h(T('نسخة احتياطية (Excel)', 'Backup (Excel)')) + '</button> <button class="btn pri" data-act="cm-actxl">📊 ' + h(T('تصدير النشطين وغير النشطين (Excel)', 'Export active / inactive students (Excel)')) + '</button></div>' +
         (A.note ? '<p class="pill ok">' + h(A.note) + '</p>' : '') +
         '<div class="list">' + ((A.rep || []).map(function (r) {
           return '<div class="row"><div class="main"><b dir="ltr">' + h(r.cohort_name) + '</b><div class="sub">' + r.members + ' ' + h(T('طالب', 'students')) + ' · ' + h(T('لم يدخلوا أبداً', 'never signed in')) + ': ' + r.never_signed + ' · ' + h(T('غائبون 14 يوماً', 'inactive 14d')) + ': ' + r.inactive_14 + ' · ' + h(T('كلمة افتراضية', 'default password')) + ': ' + r.default_pw + ' · ' + h(T('إعلانات', 'announcements')) + ': ' + r.ann_30 + (r.read_pct == null ? '' : ' · ' + h(T('قراءة', 'read')) + ' ' + r.read_pct + '%') + '</div>' +
@@ -589,6 +589,32 @@
         add('سجل التعديلات', ['التاريخ', 'المنفّذ', 'الإجراء', 'الشخص', 'التفاصيل'], (d.audit || []).map(function (a) { return [String(a.at || '').slice(0, 16), a.actor || '', a.action || '', a.target || '', a.detail || '']; }));
         saveFile('backup-' + new Date().toISOString().slice(0, 10) + '.xlsx', new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }));
         ST.admin.note = T('تم تنزيل النسخة الاحتياطية', 'Backup downloaded');
+      });
+    },
+    'cm-actxl': function () {
+      guard(async function () {
+        var rows = (await rpc('comm_cohort_students_activity')) || []; await loadXlsx();
+        var X = window.XLSX, wb = X.utils.book_new(), DAYS = 14, now = Date.now(); wb.Workbook = { Views: [{ RTL: true }] };
+        var dt = function (v) { return v ? String(v).replace('T', ' ').slice(0, 16) : ''; };
+        var list = rows.map(function (r) {
+          var ls = r.last_sign_in ? new Date(r.last_sign_in).getTime() : null, d = ls == null ? null : Math.floor((now - ls) / 86400000);
+          var st = ls == null ? 'لم يدخل أبداً' : d > DAYS ? 'غير نشط (غائب ' + DAYS + '+ يوماً)' : 'نشط';
+          return { coh: r.cohort_name || 'بلا شعبة', name: r.full_name || '', num: r.university_id || '', st: st, active: st === 'نشط', never: ls == null, last: dt(r.last_sign_in), days: d == null ? '' : d, pw: r.default_pw ? 'نعم' : 'لا', ann: Number(r.ann_30) || 0, reads: Number(r.reads_30) || 0, lr: dt(r.last_read) };
+        });
+        var head = ['الشعبة', 'الاسم', 'الرقم الجامعي', 'الحالة', 'آخر دخول', 'أيام منذ آخر دخول', 'كلمة المرور الافتراضية', 'إعلانات الشعبة (30 يوماً)', 'قرأها (30 يوماً)', 'نسبة القراءة %', 'آخر قراءة إعلان'];
+        var line = function (x) { return [x.coh, x.name, x.num, x.st, x.last, x.days, x.pw, x.ann, x.reads, x.ann ? Math.round(100 * x.reads / x.ann) : '', x.lr]; };
+        var add = function (n, hd, data, w) { var ws = X.utils.aoa_to_sheet([hd].concat(data)); ws['!cols'] = (w || hd.map(function () { return 22; })).map(function (c) { return { wch: c }; }); X.utils.book_append_sheet(wb, ws, n); };
+        var cohs = {}; list.forEach(function (x) { var c = cohs[x.coh] || (cohs[x.coh] = { n: 0, a: 0, i: 0, nv: 0, pw: 0 }); c.n++; if (x.active) c.a++; else if (x.never) c.nv++; else c.i++; if (x.pw === 'نعم') c.pw++; });
+        var tot = { n: 0, a: 0, i: 0, nv: 0, pw: 0 }, sum = Object.keys(cohs).sort().map(function (k) { var c = cohs[k]; Object.keys(tot).forEach(function (q) { tot[q] += c[q]; }); return [k, c.n, c.a, c.n ? Math.round(100 * c.a / c.n) : 0, c.i, c.nv, c.pw]; });
+        sum.push(['المجموع', tot.n, tot.a, tot.n ? Math.round(100 * tot.a / tot.n) : 0, tot.i, tot.nv, tot.pw]);
+        add('ملخص الشعب', ['الشعبة', 'عدد الطلبة', 'النشطون', 'نسبة النشاط %', 'غير نشطين (غائبون)', 'لم يدخلوا أبداً', 'كلمة افتراضية'], sum, [26, 12, 12, 14, 18, 16, 14]);
+        var W = [24, 34, 16, 22, 18, 14, 16, 16, 12, 12, 18];
+        add('النشطون', head, list.filter(function (x) { return x.active; }).map(line), W);
+        add('غير النشطين', head, list.filter(function (x) { return !x.active; }).sort(function (a, b) { return (a.never ? 0 : 1) - (b.never ? 0 : 1); }).map(line), W);
+        add('كل الطلبة', head, list.map(line), W);
+        add('ملاحظات', ['القاعدة'], [['نشط = سجّل دخوله خلال آخر ' + DAYS + ' يوماً. غير نشط = آخر دخول قبل أكثر من ' + DAYS + ' يوماً. لم يدخل أبداً = لم يسجّل دخوله منذ إنشاء حسابه.'], ['«آخر دخول» هو آخر تسجيل دخول فعلي؛ من يبقى مفتوح الجلسة على جواله قد يبدو قديماً رغم استخدامه، فراجع عمود «آخر قراءة إعلان» أيضاً.'], ['تاريخ التصدير: ' + new Date().toISOString().slice(0, 16).replace('T', ' ')]], [120]);
+        saveFile('students-activity-' + new Date().toISOString().slice(0, 10) + '.xlsx', new Blob([X.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }));
+        ST.admin.note = T('تم تنزيل ملف النشطين وغير النشطين (' + list.length + ' طالب)', 'Downloaded (' + list.length + ' students)');
       });
     },
     'cm-ppfind': function () { ST.admin.pq = (($c('#pp-q') || {}).value || '').trim(); ST.admin.ppEdit = null; ST.admin.note = ''; guard(loadTab); },
